@@ -19,6 +19,53 @@ import { BUMP_GLSL, NOISE_GLSL, detail, env, foliageMaterial, texturedMaterial }
 export const nightUniform = { value: 0 };
 
 /**
+ * Buildings seen from far away: the plain stand-in that carries the skyline. After dark it shows
+ * window cells lit room by room (a floor-sized grid on each face, the same share lit as the near
+ * level and the same cool white), so distant towers read as lit buildings rather than glowing
+ * blocks. By day it has a faint sky sheen.
+ */
+function farBuildingMaterial(ground: { value: number }) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05, emissive: new THREE.Color('#9fb4d8'), emissiveIntensity: 1 });
+  m.customProgramCacheKey = () => 'far-building-cells';
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = nightUniform;
+    shader.uniforms.uGround = ground;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFW;\nvarying vec3 vFN;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vFW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        vFN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+      #else
+        vFW = (modelMatrix * vec4(position, 1.0)).xyz;
+        vFN = normalize(mat3(modelMatrix) * normal);
+      #endif`,
+    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nuniform float uGround;\nvarying vec3 vFW;\nvarying vec3 vFN;\nfloat fcHash(vec3 p){ vec3 q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          float side = 1.0 - step(0.5, abs(vFN.y));
+          float u = abs(vFN.x) > 0.5 ? vFW.z : vFW.x;
+          vec2 cell = vec2(floor(u / 3.4), floor((vFW.y - uGround) / 3.4));
+          vec2 f = vec2(fract(u / 3.4), fract((vFW.y - uGround) / 3.4));
+          float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.2, f.y) * step(f.y, 0.78) * step(1.0, cell.y);
+          float h = fcHash(vec3(cell, floor(vFN.x * 2.0 + vFN.z * 3.0)));
+          float lit = step(1.0 - 0.55 * (0.15 + 0.55 * uNight), h);
+          vec3 lamp = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.82, 0.6), step(0.9, fract(h * 7.3)));
+          // window glass darker than the frames, so a far tower reads as a building by day too
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.03, 0.05, 0.08), win * side * 0.75);
+          // a faint sheen by day; lit rooms (and nothing else) after dark
+          totalEmissiveRadiance = totalEmissiveRadiance * 0.04 * (1.0 - uNight) + lamp * win * lit * side * uNight * 0.75 * (0.6 + 0.4 * fract(h * 13.1));
+        }`,
+      );
+  };
+  return m;
+}
+
+/**
  * A standard material whose vertical faces show procedurally lit windows,
  * computed in world space so any instance scale gets correctly sized floors.
  */
@@ -307,7 +354,7 @@ export function City({ layout, t, quality, civColor }: { layout: Layout; t: Terr
       frontier: windowMaterial({ style: 'timber', floor: 3.0, col: 3.2, lit: [1.0, 0.72, 0.38], density: 0.6, glass: [0.1, 0.11, 0.13], roughness: 0.95, metalness: 0 }),
       plain: texturedMaterial('plaster', { roughness: 0.8, metalness: 0.05 }),
       pave: texturedMaterial('paving', { color: layout.style === 'futuristic' ? '#8b939d' : layout.style === 'organic' ? '#6f7f4c' : '#a39478', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1 }),
-      far: new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.05, emissive: new THREE.Color('#9fb4d8'), emissiveIntensity: 0.1 }),
+      far: farBuildingMaterial(groundU),
       roof: texturedMaterial('tiles', { roughness: 0.85 }),
       dome: texturedMaterial('plaster', { roughness: 0.7, metalness: 0.02, side: THREE.DoubleSide }),
       leaf: foliageMaterial(),
@@ -336,7 +383,6 @@ export function City({ layout, t, quality, civColor }: { layout: Layout; t: Terr
     [mats, quality, shadows],
   );
   useFrame(() => {
-    mats.far.emissiveIntensity = 0.04 + nightUniform.value * 0.35;
     mats.glow.emissiveIntensity = 0.25 + nightUniform.value * 0.45;
     mats.warm.emissiveIntensity = 0.15 + nightUniform.value * 2.4;
   });

@@ -186,12 +186,21 @@ function corridorHighways(layout: Layout, t: TerrainData): HighwayData {
       if (ramp.length > 3) roads.push(finishRoad('ramp', s > 0 ? ramp : ramp, width - 4, 1, false, true));
       // the expressway carries on out of town at ground level to the edge of the map, so it
       // leads somewhere instead of stopping in the fields
+      // ... unless a model estate lies across it: the road runs into the Residences boulevard
+      // where they line up, and otherwise stops at the estate's edge
+      let stop = s * Infinity;
+      for (const e of f.modelEstates) {
+        if (z < e.rect.z0 - 15 || z > e.rect.z1 + 15 || Math.sign(e.x) !== s) continue;
+        const b = e.kind === 'residences' && Math.abs(z - (e.z + 122)) < 1 ? e.x - s * 173 : s < 0 ? e.rect.x1 + 10 : e.rect.x0 - 10;
+        if (s < 0 ? b > stop : b < stop) stop = b;
+      }
       const out: THREE.Vector3[] = [];
       for (let d = 96; ; d += 8) {
         const x = s * (half + d);
-        if (!inWorld(x, z)) break;
+        if (!inWorld(x, z) || (s < 0 ? x < stop : x > stop)) break;
         out.push(new THREE.Vector3(x, t.height(x, z) + 0.35, z));
       }
+      if (isFinite(stop) && out.length) out.push(new THREE.Vector3(stop, t.height(stop, z) + 0.35, z));
       if (out.length > 2) roads.push(finishRoad('express', out, width, lanes, false, true));
     }
   };
@@ -253,6 +262,18 @@ function corridorHighways(layout: Layout, t: TerrainData): HighwayData {
     const kerb: THREE.Vector3[] = [];
     for (let xx = t0; xx <= t1 + 0.01; xx += 8) kerb.push(new THREE.Vector3(xx, t.height(xx, ap.curbZ) + 0.35, ap.curbZ));
     roads.push(finishRoad('express', kerb, 15, 2, false, true));
+  }
+  // the road out to the Downtown estate: off the inland expressway east of the city, inland past
+  // the airport's east side, and west onto the estate's own highway
+  const dt = f.modelEstates.find((e) => e.kind === 'downtown');
+  if (dt) {
+    const ax = dt.rect.x1 + 105;
+    const hz = dt.z - 500;
+    const pts: THREE.Vector3[] = [];
+    for (let z = inlandZ; z < hz; z += 8) pts.push(new THREE.Vector3(ax, t.height(ax, z) + 0.35, z));
+    for (let x = ax; x > dt.x + 680; x -= 8) pts.push(new THREE.Vector3(x, t.height(x, hz) + 0.35, hz));
+    pts.push(new THREE.Vector3(dt.x + 680, t.height(dt.x + 680, hz) + 0.35, hz));
+    roads.push(finishRoad('express', pts, 13, 2, false, true));
   }
   // ground boulevards with traffic
   for (const z of [f.coastRoadZ, f.spineZ, f.arterialZ]) {

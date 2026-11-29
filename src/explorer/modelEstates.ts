@@ -1,8 +1,8 @@
 import { Kit } from '../demo/model/kit';
 import { buildSite } from '../demo/model/site';
 import { buildDowntown } from '../demo/model/downtown';
-import { type Collider, type EstateSite, estateSites } from './layout';
-import type { Settlement } from '../sim/types';
+import { type MMover, downtownMotion, residencesMotion } from '../demo/model/motion';
+import type { Collider, EstateSite } from './layout';
 
 /**
  * The model estates beside a futuristic city: the Residences block and the Downtown ensemble from
@@ -12,6 +12,8 @@ import type { Settlement } from '../sim/types';
 export interface Estate {
   site: EstateSite;
   kit: Kit;
+  /** Traffic, the metro, the fountain and walkers (estate coordinates). */
+  movers: MMover[];
 }
 
 export interface Estates {
@@ -19,18 +21,43 @@ export interface Estates {
   colliders: Collider[];
 }
 
-export function buildEstates(s: Settlement | undefined): Estates | null {
-  if (!s) return null;
-  const sites = estateSites(s);
+export function buildEstates(sites: EstateSite[]): Estates | null {
   if (!sites.length) return null;
   const estates: Estate[] = [];
   const colliders: Collider[] = [];
   for (const site of sites) {
     const kit = new Kit();
-    if (site.kind === 'residences') buildSite(kit);
-    else buildDowntown(kit);
-    estates.push({ site, kit });
+    if (site.kind === 'residences') buildSite(kit, undefined, { movingTraffic: true });
+    else buildDowntown(kit, { moving: true });
+    estates.push({ site, kit, movers: site.kind === 'residences' ? residencesMotion() : downtownMotion() });
     for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z });
   }
   return { estates, colliders };
+}
+
+/** A named place in the model estates: listed in Locations, labelled, and marked on the minimap. */
+export interface EstatePlace {
+  id: string;
+  name: string;
+  sub: string;
+  x: number;
+  z: number;
+  /** Height of the label above the ground. */
+  labelY: number;
+  /** Where Locations sets you down, and which way you face. */
+  spawn: { x: number; z: number; yaw: number };
+}
+
+export function estatePlaces(sites: EstateSite[]): EstatePlace[] {
+  const out: EstatePlace[] = [];
+  for (const e of sites) {
+    if (e.kind === 'residences') {
+      // set down at the entrance plaza on the boulevard, facing into the grounds
+      out.push({ id: 'estate-residences', name: 'The Residences', sub: 'Four towers round a pool garden', x: e.x, z: e.z, labelY: 132, spawn: { x: e.x - 108, z: e.z + 72, yaw: Math.PI * 0.75 } });
+    } else {
+      out.push({ id: 'estate-downtown', name: 'Downtown Lake', sub: 'Lake, fountain, mall and souk', x: e.x + 40, z: e.z + 110, labelY: 60, spawn: { x: e.x + 40, z: e.z + 189, yaw: Math.PI } });
+      out.push({ id: 'estate-needle', name: 'The Needle', sub: 'Supertall in its park', x: e.x, z: e.z - 60, labelY: 700, spawn: { x: e.x, z: e.z - 165, yaw: 0 } });
+    }
+  }
+  return out;
 }

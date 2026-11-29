@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildEstates } from '../../explorer/modelEstates';
+import { type EstatePlace, buildEstates, estatePlaces } from '../../explorer/modelEstates';
+import { playerCommands } from '../../explorer/explorerStore';
 import { ExplorerScene } from '../../explorer/ExplorerScene';
 import { Minimap } from '../../explorer/Minimap';
 import { TOPICS, respond, type Topic } from '../../explorer/dialogue';
@@ -51,9 +52,9 @@ function resolveTarget(parts: string[]): Target | null {
 }
 
 /** Ground the terrain levels for a settlement: its airfield, and in a desert its camp and camel track. */
-function flatsFor(s: Settlement | undefined, biome: Biome) {
+function flatsFor(s: Settlement | undefined, biome: Biome, sites = s ? estateSites(s) : []) {
   if (!s) return undefined;
-  const out = [...(airportRect(s) ? [airportRect(s)!] : []), ...(biome === 'desert' || biome === 'wasteland' ? desertFlats(s) : []), ...estateSites(s).map((e) => ({ ...e.rect, ground: 'sand' as const }))];
+  const out = [...(airportRect(s) ? [airportRect(s)!] : []), ...(biome === 'desert' || biome === 'wasteland' ? desertFlats(s) : []), ...sites.map((e) => ({ ...e.rect, ground: 'sand' as const }))];
   return out.length ? out : undefined;
 }
 
@@ -86,7 +87,7 @@ function Explorer({ target }: { target: Target }) {
   const terrain = useMemo(
     () =>
       cloudCity?.terrain ??
-      generateTerrain(planet, regionIndex, region.biome, settlement ? settlementRadius(settlement) + 20 : 0, settlement ? coastLine(settlement) : undefined, flatsFor(settlement, region.biome), cityLayout?.features?.palm?.land),
+      generateTerrain(planet, regionIndex, region.biome, settlement ? settlementRadius(settlement) + 20 : 0, settlement ? coastLine(settlement) : undefined, flatsFor(settlement, region.biome, cityLayout?.features?.modelEstates), cityLayout?.features?.palm?.land),
     [cloudCity, planet, regionIndex, region.biome, settlement, cityLayout],
   );
   const layout = useMemo(() => {
@@ -117,7 +118,8 @@ function Explorer({ target }: { target: Target }) {
   const highways = useMemo(() => generateHighways(layout, terrain), [layout, terrain]);
   sceneDebug.roads = highways ? highways.roads.map((r) => ({ kind: r.kind, pts: r.pts.filter((_, i) => i % 4 === 0).map((p) => [p.x, p.y, p.z]) })) : [];
   // the model estates beside a futuristic city (from the scale-model demo)
-  const estates = useMemo(() => (cityLayout ? buildEstates(settlement) : null), [cityLayout, settlement]);
+  const estates = useMemo(() => (cityLayout?.features?.modelEstates.length ? buildEstates(cityLayout.features.modelEstates) : null), [cityLayout]);
+  const places = useMemo(() => (cityLayout?.features?.modelEstates ? estatePlaces(cityLayout.features.modelEstates) : []), [cityLayout]);
   const colliders = useMemo(() => buildColliderGrid([...layout.colliders, ...vegetation.colliders, ...(highways?.colliders ?? []), ...(estates?.colliders ?? [])]), [layout, vegetation, highways, estates]);
   const [ready, setReady] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -210,7 +212,7 @@ function Explorer({ target }: { target: Target }) {
       </div>
       <LocationCard planet={planet} settlement={settlement} regionName={region.name} civName={civ?.name} civColor={civColor} />
       <div className="hud-tr">
-        <Minimap t={terrain} layout={layout} discovered={discovered} civColor={civColor} />
+        <Minimap t={terrain} layout={layout} discovered={discovered} civColor={civColor} places={places} />
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
           <button className="btn sm" onClick={() => setPicker((v) => !v)} data-testid="locations-btn">
             Locations <span className="muted mono">M</span>
@@ -220,7 +222,7 @@ function Explorer({ target }: { target: Target }) {
           </button>
         </div>
       </div>
-      {picker && <LocationPicker current={target.key} onClose={() => setPicker(false)} planetId={planet.id} />}
+      {picker && <LocationPicker current={target.key} onClose={() => setPicker(false)} planetId={planet.id} places={places} cityName={settlement?.name} />}
       {!talkingId && nearbyId && <InteractPrompt id={nearbyId} />}
       {talkingId && <DialoguePanel id={talkingId} onClose={() => setTalking(null)} />}
       <div className="hud-help">
@@ -352,7 +354,7 @@ function DialoguePanel({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function LocationPicker({ current, onClose, planetId }: { current: string; onClose: () => void; planetId: string }) {
+function LocationPicker({ current, onClose, planetId, places = [], cityName }: { current: string; onClose: () => void; planetId: string; places?: EstatePlace[]; cityName?: string }) {
   const w = getWorld();
   const [pid, setPid] = useState(planetId);
   const planets = Object.values(w.planets).filter((p) => hasSurface(p.type) || p.type === 'gas_giant' || p.type === 'ice_giant');
@@ -376,6 +378,33 @@ function LocationPicker({ current, onClose, planetId }: { current: string; onClo
         ))}
       </select>
       <div className="list" style={{ maxHeight: 380, overflowY: 'auto', margin: '0 -12px' }}>
+        {pid === planetId && places.length > 0 && (
+          <>
+            <div className="eyebrow" style={{ padding: '4px 12px' }}>
+              Near {cityName}
+            </div>
+            {places.map((pl) => (
+              <div
+                key={pl.id}
+                className="row"
+                data-testid={`place-${pl.id}`}
+                onClick={() => {
+                  playerCommands.teleport = { ...pl.spawn };
+                  onClose();
+                }}
+              >
+                <span className="dot" style={{ background: '#e8d9b8' }} />
+                <div className="grow">
+                  <div className="title">{pl.name}</div>
+                  <div className="sub">{pl.sub}</div>
+                </div>
+              </div>
+            ))}
+            <div className="eyebrow" style={{ padding: '8px 12px 4px' }}>
+              Settlements
+            </div>
+          </>
+        )}
         {settlements.map((s) => (
           <div key={s.id} className={`row ${current === s.id ? 'active' : ''}`} onClick={() => navigate(`explorer/${s.id}`)}>
             <span className="dot" style={{ background: w.civs[s.civId]?.color }} />

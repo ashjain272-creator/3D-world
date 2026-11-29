@@ -1,4 +1,4 @@
-import { type Kit, rng } from './kit';
+import { Kit, rng } from './kit';
 import { type P2, edges, WHITE } from './buildings';
 import { person, tree } from './site';
 
@@ -22,7 +22,15 @@ function pick<T>(a: T[], r: () => number) {
 
 type Rect = { x: number; z: number; w: number; d: number };
 
-export function buildDowntown(k: Kit) {
+/**
+ * In the game the traffic, the metro train, the fountain jets and the promenade walkers move (see
+ * motion.ts): their still versions go into a throwaway kit, still drawing their random numbers so
+ * everything else is built exactly as in the demo.
+ */
+let still: Kit | null = null;
+
+export function buildDowntown(k: Kit, opts: { moving?: boolean } = {}) {
+  still = opts.moving ? new Kit() : null;
   const r = rng(21);
   const keep: Rect[] = [];
   // the ground: pale paving with lawns laid over it
@@ -89,7 +97,7 @@ export function buildDowntown(k: Kit) {
   // people along the lake promenade
   for (let i = 0; i < 160; i++) {
     const a = r() * Math.PI * 2;
-    person(k, 40 + Math.cos(a) * (200 + r() * 6), 0.3, 110 + Math.sin(a) * (70 + r() * 6), r);
+    person(still ?? k, 40 + Math.cos(a) * (200 + r() * 6), 0.3, 110 + Math.sin(a) * (70 + r() * 6), r);
   }
 }
 
@@ -304,7 +312,7 @@ function lake(k: Kit, r: () => number) {
     const fx = cx + Math.cos(a) * 140;
     const fz = cz + 40 - Math.sin(a) * 60;
     const h = 8 + Math.abs(Math.sin(t * Math.PI * 4)) * 30;
-    k.add('cone', 'glow', fx, 0.75, fz, 1.1, h, 1.1, q % 3 ? '#e8f6ff' : '#9fd4ff');
+    (still ?? k).add('cone', 'glow', fx, 0.75, fz, 1.1, h, 1.1, q % 3 ? '#e8f6ff' : '#9fd4ff');
   }
   for (let q = 0; q < 40; q++) k.add('cyl', 'glow', cx - 130 + q * 6.5, 0.76, cz + 10 + Math.sin(q * 0.6) * 12, 1.6, 0.04, 1.6, '#7ad8ff');
   // a boardwalk across, with lamps; palms round the promenade
@@ -571,7 +579,7 @@ function ring(k: Kit, r: () => number) {
     for (const s of [-1, 1]) {
       k.add('box', 'white', mx + nx * s * 15.2, 0.22, mz + nz * s * 15.2, L + 1, 0.25, 0.4, WHITE, yaw);
       k.add('box', 'paint', mx + nx * s * 8.5, 0.29, mz + nz * s * 8.5, L * 0.5, 0.02, 0.15, '#f2f2f2', yaw);
-      if (r() < 0.8) car(k, mx + nx * s * (r() < 0.5 ? 5.5 : 11.5), mz + nz * s * (r() < 0.5 ? 5.5 : 11.5), yaw + (s > 0 ? Math.PI : 0), r);
+      if (r() < 0.8) car(still ?? k, mx + nx * s * (r() < 0.5 ? 5.5 : 11.5), mz + nz * s * (r() < 0.5 ? 5.5 : 11.5), yaw + (s > 0 ? Math.PI : 0), r);
     }
     palm(k, mx, 0.4, mz, 10 + r() * 2, r);
     if (i % 2 === 0)
@@ -590,7 +598,7 @@ function highway(k: Kit, r: () => number) {
     k.add('box', 'white', 0, 0.22, z + s * 28, 1360, 0.8, 0.6, '#e8e6e0');
     for (const lane of [6, 10.5, 15, 19.5, 24]) {
       for (let x = -670; x < 670; x += 12) k.add('box', 'paint', x, 0.29, z + s * (lane - 2.25), 4, 0.02, 0.15, '#f2f2f2');
-      for (let x = -670; x < 670; x += 18 + r() * 40) car(k, x, z + s * lane, s > 0 ? Math.PI : 0, r);
+      for (let x = -670; x < 670; x += 18 + r() * 40) car(still ?? k, x, z + s * lane, s > 0 ? Math.PI : 0, r);
     }
   }
   // overhead sign gantries
@@ -605,8 +613,8 @@ function highway(k: Kit, r: () => number) {
   k.add('box', 'white', 0, 12, mz, 1360, 1.6, 9, '#eeece6');
   k.add('box', 'glow', 0, 12.1, mz + 4.6, 1360, 0.2, 0.1, '#7ab8ff');
   for (let c = 0; c < 5; c++) {
-    k.add('box', 'white', -200 + c * 22, 13.6, mz - 2, 21, 3.4, 3, '#f4f4f4');
-    k.add('box', 'window', -200 + c * 22, 14.8, mz - 3.55, 20, 1.3, 0.1, '#cfe6ff');
+    (still ?? k).add('box', 'white', -200 + c * 22, 13.6, mz - 2, 21, 3.4, 3, '#f4f4f4');
+    (still ?? k).add('box', 'window', -200 + c * 22, 14.8, mz - 3.55, 20, 1.3, 0.1, '#cfe6ff');
   }
   k.add('hemi', 'gold', 120, 12, mz, 90, 22, 22, '#d8b25a');
   k.add('box', 'window', 120, 13.6, mz, 80, 4, 18, '#ffe6bc');

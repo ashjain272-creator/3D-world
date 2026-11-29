@@ -206,8 +206,9 @@ describe('futuristic districts', () => {
     const { buildEstates } = await import('../src/explorer/modelEstates');
     for (const s of cities.filter((c) => c.kind === 'capital' || c.kind === 'city')) {
       const l = generateLayout(s);
-      const sites = estateSites(s);
+      const sites = l.features!.modelEstates;
       expect(sites.map((e) => e.kind)).toEqual(['residences', 'downtown']);
+      expect(estateSites(s).length).toBe(2);
       const ap = airportRect(s);
       const overlaps = (a: { x0: number; x1: number; z0: number; z1: number }, b: { x0: number; x1: number; z0: number; z1: number }) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
       for (const e of sites) {
@@ -232,8 +233,20 @@ describe('futuristic districts', () => {
       }
       // the terrain grid keeps its triangle budget however far the map grows
       expect(t.res).toBeLessThanOrEqual(352);
+      // roads reach both: the inland expressway runs on into the Residences boulevard, and a road
+      // past the airport leads onto the Downtown highway; none crosses the airfield or the grounds
+      const hw = generateHighways(l, t)!;
+      const [res, dt] = sites;
+      const ends = hw.roads.flatMap((r) => [r.pts[0], r.pts[r.pts.length - 1]]);
+      expect(ends.some((p) => Math.hypot(p.x - (res.x + 173), p.z - (res.z + 122)) < 3)).toBe(true);
+      expect(ends.some((p) => Math.hypot(p.x - (dt.x + 680), p.z - (dt.z - 500)) < 3)).toBe(true);
+      for (const r of hw.roads)
+        for (const p of r.pts) {
+          expect(Math.abs(p.x - res.x) < 133 && Math.abs(p.z - res.z) < 103, `road on the Residences grounds at ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false);
+          if (ap && r.pts.some((q) => q.x > ap.x1)) expect(p.x > ap.x0 && p.x < ap.x1 && p.z > ap.z0 && p.z < ap.z1, 'road over the airfield').toBe(false);
+        }
       // the estates are built as in the demo, and their buildings are solid
-      const est = buildEstates(s)!;
+      const est = buildEstates(sites)!;
       expect(est.estates[0].kit.count).toBeGreaterThan(20000);
       expect(est.estates[1].kit.count).toBeGreaterThan(50000);
       expect(est.colliders.length).toBeGreaterThan(40);
@@ -241,6 +254,29 @@ describe('futuristic districts', () => {
       expect(hit(sites[1].x, sites[1].z - 60)).toBe(true); // the supertall
       expect(hit(sites[0].x - 2, sites[0].z - 64)).toBe(true); // a tower
       expect(hit(sites[0].x + 4, sites[0].z - 6)).toBe(false); // the pool deck
+      // the estates' places set you down on open ground inside them, clear of the buildings
+      const { estatePlaces } = await import('../src/explorer/modelEstates');
+      const places = estatePlaces(sites);
+      expect(places.map((p) => p.name)).toEqual(['The Residences', 'Downtown Lake', 'The Needle']);
+      const solid = (x: number, z: number) => [...est.colliders, ...l.colliders].some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw + 1 : Math.abs(c.x - x) < c.hw + 1 && Math.abs(c.z - z) < c.hd + 1));
+      for (const p of places) {
+        expect(solid(p.spawn.x, p.spawn.z), p.name).toBe(false);
+        expect(sites.some((e) => p.spawn.x > e.rect.x0 && p.spawn.x < e.rect.x1 && p.spawn.z > e.rect.z0 && p.spawn.z < e.rect.z1)).toBe(true);
+      }
+      // traffic, the train, the fountain and the walkers move, and stay inside their estates
+      for (const e of est.estates) {
+        expect(e.movers.length).toBeGreaterThan(e.site.kind === 'residences' ? 20 : 300);
+        for (const mv of e.movers)
+          for (let t = 0; t < 300; t += 7) {
+            const p = mv.pose(t);
+            const x = e.site.x + p.x;
+            const z = e.site.z + p.z;
+            expect(x > e.site.rect.x0 - 1 && x < e.site.rect.x1 + 1 && z > e.site.rect.z0 - 1 && z < e.site.rect.z1 + 1, `${e.site.kind} mover at ${x.toFixed(0)},${z.toFixed(0)}`).toBe(true);
+          }
+        const a = e.movers[0].pose(0);
+        const b = e.movers[0].pose(5);
+        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(20);
+      }
     }
   });
 

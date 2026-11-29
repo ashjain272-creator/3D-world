@@ -1,4 +1,4 @@
-import { type Kit, rng } from './kit';
+import { Kit, rng } from './kit';
 import { midrise, podium, tower, WHITE } from './buildings';
 
 /** A footprint that trees and paths keep clear of. */
@@ -17,7 +17,14 @@ const LEAVES = ['#3f6f2e', '#4a7d34', '#567f3a', '#33612a', '#5f8a3e', '#41753a'
  * with bollard lights, and a boulevard with a planted median and cars curving round two sides.
  * Site: x from -130 to 130, z from -100 to 100 (+z is the front). Ground at y = 0.
  */
-export function buildSite(k: Kit, outside?: Kit) {
+/**
+ * In the game, traffic on the boulevard moves (see motion.ts), so the still cars are built into a
+ * throwaway kit instead (still drawing their random numbers, so everything else is unchanged).
+ */
+let traffic: Kit | null = null;
+
+export function buildSite(k: Kit, outside?: Kit, opts: { movingTraffic?: boolean } = {}) {
+  traffic = opts.movingTraffic ? new Kit() : null;
   const r = rng(7);
   const keep: Rect[] = [];
   const base = 0.25;
@@ -299,7 +306,7 @@ function boulevard(k: Kit, pts: [number, number][], r: () => number) {
       const s = carLane++ % 2 ? 1 : -1;
       const lane = s * (r() < 0.5 ? 4 : 8.6);
       const [cx, cz] = off(lane, a);
-      car(k, cx, cz, yaw + (s > 0 ? Math.PI : 0), r);
+      car(traffic ?? k, cx, cz, yaw + (s > 0 ? Math.PI : 0), r);
     }
   }
 }

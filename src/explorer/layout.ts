@@ -71,6 +71,8 @@ export interface Layout {
 }
 
 export interface CityFeatures {
+  /** The model estates beside the city (Residences and Downtown, from the scale-model demo). */
+  modelEstates: EstateSite[];
   shoreZ: number;
   coastRoadZ: number;
   spineZ: number;
@@ -535,11 +537,15 @@ export interface EstateSite {
   rect: { x0: number; x1: number; z0: number; z1: number };
 }
 
-export function estateSites(s: Settlement): EstateSite[] {
+/**
+ * The Residences block sits so that its boulevard's front stretch (122 m in front of its centre)
+ * lines up with the inland expressway, which runs on into it.
+ */
+export function estateSites(s: Settlement, inlandZ?: number): EstateSite[] {
   if (s.style !== 'futuristic' || (s.kind !== 'capital' && s.kind !== 'city')) return [];
   const R = settlementRadius(s);
   const rx = -(R + 420);
-  const rz = 30;
+  const rz = inlandZ !== undefined ? inlandZ - 122 : 30;
   const zStart = (airportRect(s)?.z1 ?? R + 20) + 70;
   const dz = zStart + 570;
   return [
@@ -1559,6 +1565,7 @@ function futuristic(s: Settlement, rng: Rng): Layout {
   const lights: [number, number][] = nodes.filter(([x, z], q) => graph.adj[q].length > 0 && rng.chance(0.85) && !roundabouts.some(([rx, rz]) => rx === x && rz === z));
   const chordSpine = chord(spineZ);
   const features: CityFeatures = {
+    modelEstates: estateSites(s, arterialZ - 36),
     shoreZ,
     coastRoadZ,
     spineZ,

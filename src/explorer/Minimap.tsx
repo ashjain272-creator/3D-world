@@ -7,7 +7,7 @@ const BASE = 360; // px for the whole terrain
 const VIEW = 260; // world units shown
 
 /** Top-down minimap: pre-rendered terrain/city base plus live markers. */
-export function Minimap({ t, layout, discovered, civColor }: { t: TerrainData; layout: Layout; discovered: string[]; civColor: string }) {
+export function Minimap({ t, layout, discovered, civColor, places = [] }: { t: TerrainData; layout: Layout; discovered: string[]; civColor: string; places?: { x: number; z: number }[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const base = useRef<HTMLCanvasElement | null>(null);
   const disc = useRef(discovered);
@@ -92,6 +92,18 @@ export function Minimap({ t, layout, discovered, civColor }: { t: TerrainData; l
         const [x, y] = toScreen(l.x, l.z);
         const found = disc.current.includes(l.id);
         g.fillStyle = found ? '#6fd6ff' : '#f4c26b';
+        g.beginPath();
+        g.moveTo(x, y - 5);
+        g.lineTo(x + 4, y);
+        g.lineTo(x, y + 5);
+        g.lineTo(x - 4, y);
+        g.closePath();
+        g.fill();
+      }
+      // the model estates' places
+      for (const pl of places) {
+        const [x, y] = toScreen(pl.x, pl.z);
+        g.fillStyle = '#e8d9b8';
         g.beginPath();
         g.moveTo(x, y - 5);
         g.lineTo(x + 4, y);

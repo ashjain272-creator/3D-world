@@ -23,7 +23,7 @@ const LEAVES = ['#3f6f2e', '#4a7d34', '#567f3a', '#33612a', '#5f8a3e', '#41753a'
  */
 let traffic: Kit | null = null;
 
-export function buildSite(k: Kit, outside?: Kit, opts: { movingTraffic?: boolean } = {}) {
+export function buildSite(k: Kit, outside?: Kit, opts: { movingTraffic?: boolean; compact?: boolean } = {}) {
   traffic = opts.movingTraffic ? new Kit() : null;
   const r = rng(7);
   const keep: Rect[] = [];
@@ -44,6 +44,8 @@ export function buildSite(k: Kit, outside?: Kit, opts: { movingTraffic?: boolean
     { x: 70, z: -52, w: 28, d: 24, w0: 15, d0: 12, floors: 38, crown: 'stepped' as const },
     { x: 34, z: -84, w: 20, d: 14, w0: 10, d0: 9, floors: 18, crown: 'pergola' as const },
   ];
+  // a town's block: the same towers, shorter
+  if (opts.compact) for (const t of towers) t.floors = Math.round(t.floors * 0.55);
   for (const t of towers) {
     tower(k, { ...t, seed: rng(t.floors * 13 + t.x) });
     k.solid(t.x, t.z, t.w, t.d0);

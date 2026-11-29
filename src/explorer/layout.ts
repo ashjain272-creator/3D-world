@@ -532,6 +532,8 @@ export function palaceTerraceColliders(p: PalmPlan, y0: number): Collider[] {
  */
 export interface EstateSite {
   kind: 'residences' | 'downtown';
+  /** A town's Residences: the same block with shorter towers. */
+  compact?: boolean;
   x: number;
   z: number;
   rect: { x0: number; x1: number; z0: number; z1: number };
@@ -542,10 +544,14 @@ export interface EstateSite {
  * lines up with the inland expressway, which runs on into it.
  */
 export function estateSites(s: Settlement, inlandZ?: number): EstateSite[] {
-  if (s.style !== 'futuristic' || (s.kind !== 'capital' && s.kind !== 'city')) return [];
+  if (s.style !== 'futuristic' || (s.kind !== 'capital' && s.kind !== 'city' && s.kind !== 'town')) return [];
   const R = settlementRadius(s);
   const rx = -(R + 420);
-  const rz = inlandZ !== undefined ? inlandZ - 122 : 30;
+  // aligned with the expressway where the coast leaves room; otherwise inland of it (a link road
+  // joins them)
+  const coast = coastLine(s) ?? -Infinity;
+  const rz = Math.max(inlandZ !== undefined ? inlandZ - 122 : 30, coast + 200);
+  if (s.kind === 'town') return [{ kind: 'residences', compact: true, x: rx, z: rz, rect: { x0: rx - 190, x1: rx + 180, z0: rz - 145, z1: rz + 170 } }];
   const zStart = (airportRect(s)?.z1 ?? R + 20) + 70;
   const dz = zStart + 570;
   return [

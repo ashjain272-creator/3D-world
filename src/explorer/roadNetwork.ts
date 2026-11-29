@@ -263,6 +263,18 @@ function corridorHighways(layout: Layout, t: TerrainData): HighwayData {
     for (let xx = t0; xx <= t1 + 0.01; xx += 8) kerb.push(new THREE.Vector3(xx, t.height(xx, ap.curbZ) + 0.35, ap.curbZ));
     roads.push(finishRoad('express', kerb, 15, 2, false, true));
   }
+  // a Residences block inland of the expressway (a town by the sea): a link road from the
+  // expressway's end up to the block's boulevard
+  for (const e of f.modelEstates) {
+    if (e.kind !== 'residences' || Math.abs(inlandZ - (e.z + 122)) < 1) continue;
+    const lx = e.rect.x1 + 10;
+    const bz = e.z + 122;
+    const pts: THREE.Vector3[] = [];
+    for (let z = inlandZ; z < bz; z += 8) pts.push(new THREE.Vector3(lx, t.height(lx, z) + 0.35, z));
+    for (let x = lx; x > e.x + 173; x -= 4) pts.push(new THREE.Vector3(x, t.height(x, bz) + 0.35, bz));
+    pts.push(new THREE.Vector3(e.x + 173, t.height(e.x + 173, bz) + 0.35, bz));
+    roads.push(finishRoad('express', pts, 13, 2, false, true));
+  }
   // the road out to the Downtown estate: off the inland expressway east of the city, inland past
   // the airport's east side, and west onto the estate's own highway
   const dt = f.modelEstates.find((e) => e.kind === 'downtown');

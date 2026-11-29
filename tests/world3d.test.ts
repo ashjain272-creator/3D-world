@@ -204,11 +204,15 @@ describe('futuristic districts', () => {
 
   it('sets the model estates beside the city on level ground, clear of everything else', async () => {
     const { buildEstates } = await import('../src/explorer/modelEstates');
-    for (const s of cities.filter((c) => c.kind === 'capital' || c.kind === 'city')) {
+    const towns = Object.values(w.settlements).filter((c) => c.style === 'futuristic' && c.kind === 'town');
+    expect(towns.length).toBeGreaterThan(0);
+    for (const s of [...cities.filter((c) => c.kind === 'capital' || c.kind === 'city'), ...towns.slice(0, 2)]) {
+      const town = s.kind === 'town';
       const l = generateLayout(s);
       const sites = l.features!.modelEstates;
-      expect(sites.map((e) => e.kind)).toEqual(['residences', 'downtown']);
-      expect(estateSites(s).length).toBe(2);
+      expect(sites.map((e) => e.kind)).toEqual(town ? ['residences'] : ['residences', 'downtown']);
+      expect(estateSites(s).length).toBe(sites.length);
+      expect(!!sites[0].compact).toBe(town);
       const ap = airportRect(s);
       const overlaps = (a: { x0: number; x1: number; z0: number; z1: number }, b: { x0: number; x1: number; z0: number; z1: number }) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
       for (const e of sites) {
@@ -218,7 +222,7 @@ describe('futuristic districts', () => {
         if (ap) expect(overlaps(e.rect, ap)).toBe(false);
         expect(e.rect.z0).toBeGreaterThan(l.features!.shoreZ + 50);
       }
-      expect(overlaps(sites[0].rect, sites[1].rect)).toBe(false);
+      if (!town) expect(overlaps(sites[0].rect, sites[1].rect)).toBe(false);
       // the ground is level under both, inside the walkable map
       const pl = w.planets[s.planetId];
       const flats = [...(ap ? [ap] : []), ...sites.map((e) => e.rect)];
@@ -258,7 +262,7 @@ describe('futuristic districts', () => {
       const [res, dt] = sites;
       const ends = hw.roads.flatMap((r) => [r.pts[0], r.pts[r.pts.length - 1]]);
       expect(ends.some((p) => Math.hypot(p.x - (res.x + 173), p.z - (res.z + 122)) < 3)).toBe(true);
-      expect(ends.some((p) => Math.hypot(p.x - (dt.x + 680), p.z - (dt.z - 500)) < 3)).toBe(true);
+      if (dt) expect(ends.some((p) => Math.hypot(p.x - (dt.x + 680), p.z - (dt.z - 500)) < 3)).toBe(true);
       for (const r of hw.roads)
         for (const p of r.pts) {
           expect(Math.abs(p.x - res.x) < 133 && Math.abs(p.z - res.z) < 103, `road on the Residences grounds at ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false);
@@ -266,17 +270,17 @@ describe('futuristic districts', () => {
         }
       // the estates are built as in the demo, and their buildings are solid
       const est = buildEstates(sites)!;
-      expect(est.estates[0].kit.count).toBeGreaterThan(20000);
-      expect(est.estates[1].kit.count).toBeGreaterThan(50000);
-      expect(est.colliders.length).toBeGreaterThan(40);
+      expect(est.estates[0].kit.count).toBeGreaterThan(town ? 12000 : 20000);
+      if (!town) expect(est.estates[1].kit.count).toBeGreaterThan(50000);
+      expect(est.colliders.length).toBeGreaterThan(town ? 15 : 40);
       const hit = (x: number, z: number) => est.colliders.some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw : Math.abs(c.x - x) < c.hw && Math.abs(c.z - z) < c.hd));
-      expect(hit(sites[1].x, sites[1].z - 60)).toBe(true); // the supertall
+      if (!town) expect(hit(sites[1].x, sites[1].z - 60)).toBe(true); // the supertall
       expect(hit(sites[0].x - 2, sites[0].z - 64)).toBe(true); // a tower
       expect(hit(sites[0].x + 4, sites[0].z - 6)).toBe(false); // the pool deck
       // the estates' places set you down on open ground inside them, clear of the buildings
       const { estatePlaces } = await import('../src/explorer/modelEstates');
       const places = estatePlaces(sites);
-      expect(places.map((p) => p.name)).toEqual(['The Residences', 'Downtown Lake', 'The Needle']);
+      expect(places.map((p) => p.name)).toEqual(town ? ['The Residences'] : ['The Residences', 'Downtown Lake', 'The Needle']);
       const solid = (x: number, z: number) => [...est.colliders, ...l.colliders].some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw + 1 : Math.abs(c.x - x) < c.hw + 1 && Math.abs(c.z - z) < c.hd + 1));
       for (const p of places) {
         expect(solid(p.spawn.x, p.spawn.z), p.name).toBe(false);

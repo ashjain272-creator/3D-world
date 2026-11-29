@@ -27,7 +27,7 @@ export function buildEstates(sites: EstateSite[]): Estates | null {
   const colliders: Collider[] = [];
   for (const site of sites) {
     const kit = new Kit();
-    if (site.kind === 'residences') buildSite(kit, undefined, { movingTraffic: true });
+    if (site.kind === 'residences') buildSite(kit, undefined, { movingTraffic: true, compact: site.compact });
     else buildDowntown(kit, { moving: true });
     estates.push({ site, kit, movers: site.kind === 'residences' ? residencesMotion() : downtownMotion() });
     for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z });
@@ -53,7 +53,7 @@ export function estatePlaces(sites: EstateSite[]): EstatePlace[] {
   for (const e of sites) {
     if (e.kind === 'residences') {
       // set down at the entrance plaza on the boulevard, facing into the grounds
-      out.push({ id: 'estate-residences', name: 'The Residences', sub: 'Four towers round a pool garden', x: e.x, z: e.z, labelY: 132, spawn: { x: e.x - 108, z: e.z + 72, yaw: Math.PI * 0.75 } });
+      out.push({ id: 'estate-residences', name: 'The Residences', sub: 'Four towers round a pool garden', x: e.x, z: e.z, labelY: e.compact ? 78 : 132, spawn: { x: e.x - 108, z: e.z + 72, yaw: Math.PI * 0.75 } });
     } else {
       out.push({ id: 'estate-downtown', name: 'Downtown Lake', sub: 'Lake, fountain, mall and souk', x: e.x + 40, z: e.z + 110, labelY: 60, spawn: { x: e.x + 40, z: e.z + 189, yaw: Math.PI } });
       out.push({ id: 'estate-needle', name: 'The Needle', sub: 'Supertall in its park', x: e.x, z: e.z - 60, labelY: 700, spawn: { x: e.x, z: e.z - 165, yaw: 0 } });

@@ -231,8 +231,27 @@ describe('futuristic districts', () => {
         }
         expect(Math.max(Math.abs(e.rect.x0), Math.abs(e.rect.x1), Math.abs(e.rect.z1))).toBeLessThan(t.size * 0.47);
       }
-      // the terrain grid keeps its triangle budget however far the map grows
+      // the terrain grid keeps its triangle budget however far the map grows, and the inner area
+      // (city, airfield, estates) keeps the capital map's detail: heights every 7.5 m, a mesh
+      // vertex every 11 m
       expect(t.res).toBeLessThanOrEqual(352);
+      if (t.size > 2640) {
+        const { meshAxis, MESH_INNER, MESH_OUTER } = await import('../src/explorer/terrain');
+        expect(t.inner).toBeDefined();
+        for (const e of sites) expect(e.rect.x0 >= t.inner!.x0 && e.rect.x1 <= t.inner!.x1 && e.rect.z0 >= t.inner!.z0 && e.rect.z1 <= t.inner!.z1).toBe(true);
+        const nx = meshAxis(t.size / 2, t.inner!.x0, t.inner!.x1, MESH_INNER, MESH_OUTER).length;
+        const nz = meshAxis(t.size / 2, t.inner!.z0, t.inner!.z1, MESH_INNER, MESH_OUTER).length;
+        expect((nx - 1) * (nz - 1) * 2).toBeLessThan(352 * 352 * 2 * 1.25);
+        // hills between the sites follow the noise to within a few centimetres of a fine grid
+        let worst = 0;
+        for (let x = t.inner!.x0 + 50; x < t.inner!.x1 - 50; x += 97)
+          for (let z = t.inner!.z0 + 50; z < t.inner!.z1 - 50; z += 89) {
+            const a = t.height(x, z);
+            const b = (t.height(x - 3.75, z) + t.height(x + 3.75, z)) / 2;
+            worst = Math.max(worst, Math.abs(a - b));
+          }
+        expect(worst).toBeLessThan(3);
+      }
       // roads reach both: the inland expressway runs on into the Residences boulevard, and a road
       // past the airport leads onto the Downtown highway; none crosses the airfield or the grounds
       const hw = generateHighways(l, t)!;

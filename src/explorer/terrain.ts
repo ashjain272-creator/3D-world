@@ -85,6 +85,34 @@ export interface TerrainData {
   slope: (x: number, z: number) => number;
   /** Optional walkable mask (floating platforms): moves onto false points are refused. */
   walkable?: (x: number, z: number) => boolean;
+  /**
+   * On maps grown very large (model estates beyond the airport): the inner area that keeps the
+   * capital map's detail (a finer height grid there, and a denser terrain mesh).
+   */
+  inner?: { x0: number; x1: number; z0: number; z1: number };
+}
+
+/** Grid spacing of the terrain mesh in the inner area and beyond it (very large maps). */
+export const MESH_INNER = 11;
+export const MESH_OUTER = 20;
+
+/**
+ * Vertex positions along one axis of a terrain mesh: `fine` spacing between a0 and a1, `coarse`
+ * outside, always including both ends of the map.
+ */
+export function meshAxis(half: number, a0: number, a1: number, fine: number, coarse: number): number[] {
+  const out: number[] = [];
+  const seg = (from: number, to: number, step: number) => {
+    const n = Math.max(1, Math.round((to - from) / step));
+    for (let k = 0; k < n; k++) out.push(from + ((to - from) * k) / n);
+  };
+  const lo = Math.max(-half, a0);
+  const hi = Math.min(half, a1);
+  if (lo > -half) seg(-half, lo, coarse);
+  seg(lo, hi, fine);
+  if (hi < half) seg(hi, half, coarse);
+  out.push(half);
+  return out;
 }
 
 /**
@@ -212,7 +240,41 @@ export function generateTerrain(planet: Planet, regionIndex: number, biome: Biom
       heights[j * (res + 1) + i] = shaped(-size / 2 + i * step, -size / 2 + j * step);
     }
   }
+  // a very large map keeps the capital map's detail (7.5 m) over the inner area: the city, the
+  // airfield and the estates, with the hills between them
+  let inner: TerrainData['inner'];
+  let fine: Float32Array | null = null;
+  const fstep = 2640 / 352;
+  let fnx = 0;
+  let fnz = 0;
+  if (size > 2640 && flats?.length) {
+    const R = flatRadius + 150;
+    let x0 = -R, x1 = R, z0 = -R, z1 = R;
+    for (const r of flats) {
+      x0 = Math.min(x0, r.x0 - 150);
+      x1 = Math.max(x1, r.x1 + 150);
+      z0 = Math.min(z0, r.z0 - 150);
+      z1 = Math.max(z1, r.z1 + 150);
+    }
+    // the open sea beyond a coastal city needs no detail
+    if (coastZ !== undefined) z0 = Math.max(z0, coastZ - 200);
+    inner = { x0: Math.max(-size / 2, x0), x1: Math.min(size / 2, x1), z0: Math.max(-size / 2, z0), z1: Math.min(size / 2, z1) };
+    fnx = Math.ceil((inner.x1 - inner.x0) / fstep);
+    fnz = Math.ceil((inner.z1 - inner.z0) / fstep);
+    fine = new Float32Array((fnx + 1) * (fnz + 1));
+    for (let j = 0; j <= fnz; j++) for (let i = 0; i <= fnx; i++) fine[j * (fnx + 1) + i] = shaped(inner.x0 + i * fstep, inner.z0 + j * fstep);
+  }
   const height = (x: number, z: number) => {
+    if (fine && inner && x >= inner.x0 && x <= inner.x0 + fnx * fstep && z >= inner.z0 && z <= inner.z0 + fnz * fstep) {
+      const fx = Math.min((x - inner.x0) / fstep, fnx - 0.001);
+      const fz = Math.min((z - inner.z0) / fstep, fnz - 0.001);
+      const i = Math.floor(fx);
+      const j = Math.floor(fz);
+      const tx = fx - i;
+      const tz = fz - j;
+      const r = fnx + 1;
+      return fine[j * r + i] * (1 - tx) * (1 - tz) + fine[j * r + i + 1] * tx * (1 - tz) + fine[(j + 1) * r + i] * (1 - tx) * tz + fine[(j + 1) * r + i + 1] * tx * tz;
+    }
     const fx = clamp((x + size / 2) / step, 0, res - 0.001);
     const fz = clamp((z + size / 2) / step, 0, res - 0.001);
     const i = Math.floor(fx);
@@ -232,5 +294,5 @@ export function generateTerrain(planet: Planet, regionIndex: number, biome: Biom
     const dz = height(x, z + e) - height(x, z - e);
     return Math.sqrt(dx * dx + dz * dz) / (2 * e);
   };
-  return { size, res, heights, look, waterLevel: look.water, flatRadius, flatHeight, seed, height, slope, coastZ, flats, lands, biome };
+  return { size, res, heights, look, waterLevel: look.water, flatRadius, flatHeight, seed, height, slope, coastZ, flats, lands, biome, inner };
 }

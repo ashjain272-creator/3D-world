@@ -4,13 +4,52 @@ import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
 import { Rng } from '../sim/rng';
 import type { Layout } from './layout';
-import { inFlat, mixHex, type TerrainData } from './terrain';
+import { MESH_INNER, MESH_OUTER, inFlat, meshAxis, mixHex, type TerrainData } from './terrain';
 import { BUMP_GLSL, NOISE_GLSL, detail, env } from './env';
+
+/**
+ * The terrain's grid: even, as before, unless the map has an inner area (very large maps), where
+ * the mesh is dense over the city, airfield and estates and coarser out towards the mountains.
+ */
+function terrainGrid(t: TerrainData): THREE.BufferGeometry {
+  if (!t.inner) {
+    const g = new THREE.PlaneGeometry(t.size, t.size, t.res, t.res);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }
+  const half = t.size / 2;
+  const ax = meshAxis(half, t.inner.x0, t.inner.x1, MESH_INNER, MESH_OUTER);
+  const az = meshAxis(half, t.inner.z0, t.inner.z1, MESH_INNER, MESH_OUTER);
+  const nx = ax.length;
+  const nz = az.length;
+  const pos = new Float32Array(nx * nz * 3);
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) {
+      const v = (j * nx + i) * 3;
+      pos[v] = ax[i];
+      pos[v + 2] = az[j];
+    }
+  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
+  let k = 0;
+  for (let j = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const v = j * nx + i;
+      idx[k++] = v;
+      idx[k++] = v + nx;
+      idx[k++] = v + 1;
+      idx[k++] = v + 1;
+      idx[k++] = v + nx;
+      idx[k++] = v + nx + 1;
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
 
 export function TerrainMesh({ t, layout, waterColor }: { t: TerrainData; layout: Layout; waterColor: string }) {
   const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(t.size, t.size, t.res, t.res);
-    g.rotateX(-Math.PI / 2);
+    const g = terrainGrid(t);
     const pos = g.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
     const c = new THREE.Color();

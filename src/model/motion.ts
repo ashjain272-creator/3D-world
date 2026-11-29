@@ -30,6 +30,8 @@ export interface MMover {
   pose: (t: number) => MPose;
   /** A walker: drawn as a dressed figure in the game, clothed for this kind of place. */
   human?: { mix: string; seed: number };
+  /** A car: drawn as a detailed model in the game, the kind picked for this kind of area. */
+  car?: { area: string; seed: number };
 }
 
 type P2 = [number, number];
@@ -149,7 +151,7 @@ export function residencesMotion(): MMover[] {
     for (const lane of [4, 8.6]) {
       const line = offsetLine(road, s * lane, false);
       for (let k = 0; k < 8; k++)
-        out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), pose: drive(line, false, lane < 6 ? 11 : 14, k / 8 + r() * 0.05, s > 0, 0) });
+        out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), car: { area: 'residences', seed: out.length * 7919 + 13 }, pose: drive(line, false, lane < 6 ? 11 : 14, k / 8 + r() * 0.05, s > 0, 0) });
     }
   // residents strolling the paths and the pool deck (the paths of site.ts, a lane off centre)
   const walks: P2[][] = [
@@ -182,13 +184,13 @@ export function downtownMotion(): MMover[] {
   for (const s of [-1, 1])
     for (const lane of [5.5, 11.5]) {
       const line = offsetLine(ring, s * lane, true);
-      for (let k = 0; k < 18; k++) out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), pose: drive(line, true, lane < 8 ? 12 : 15, k / 18 + r() * 0.03, s > 0, 0.2) });
+      for (let k = 0; k < 18; k++) out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), car: { area: 'downtown', seed: out.length * 7919 + 29 }, pose: drive(line, true, lane < 8 ? 12 : 15, k / 18 + r() * 0.03, s > 0, 0.2) });
     }
   // the highway: five lanes each way
   for (const s of [-1, 1])
     for (const lane of [6, 10.5, 15, 19.5, 24]) {
       const z = -500 + s * lane;
-      for (let k = 0; k < 7; k++) out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), pose: drive([[-670, z], [670, z]], false, 18 + lane * 0.6, k / 7 + r() * 0.05, s > 0, 0.2) });
+      for (let k = 0; k < 7; k++) out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), car: { area: 'mixed', seed: out.length * 7919 + 41 }, pose: drive([[-670, z], [670, z]], false, 18 + lane * 0.6, k / 7 + r() * 0.05, s > 0, 0.2) });
     }
   // the metro train: five cars shuttling along the viaduct, stopping at the station
   const train: MPiece[] = [];

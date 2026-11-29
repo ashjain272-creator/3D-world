@@ -963,3 +963,76 @@ describe('what people wear', () => {
     expect(roleForWork('artist', 'souk')).toBe('casual');
   });
 });
+
+describe('cars', () => {
+  it('builds every kind to its size, with a lighter far model and an interior for show', async () => {
+    const { CAR_KINDS, CAR_SPECS, carGeometry, PART } = await import('../src/explorer/carModels');
+    expect(CAR_KINDS.length).toBeGreaterThanOrEqual(12);
+    for (const kind of CAR_KINDS) {
+      const s = CAR_SPECS[kind];
+      const g = carGeometry(kind, 1).body;
+      g.computeBoundingBox();
+      const b = g.boundingBox!;
+      // length and height as specified; width the body's plus the mirrors
+      expect(b.max.z - b.min.z).toBeGreaterThan(s.L - 0.1);
+      expect(b.max.z - b.min.z).toBeLessThan(s.L + 0.35);
+      expect(b.max.x - b.min.x).toBeGreaterThan(s.W - 0.05);
+      expect(b.max.x - b.min.x).toBeLessThan(s.W + 0.6);
+      expect(b.min.y).toBeGreaterThan(-0.02);
+      expect(b.min.y).toBeLessThan(0.02); // the tyres touch the ground
+      // every part a real car has
+      const parts = new Set(Array.from((g.getAttribute('aPart') as THREE.BufferAttribute).array as Float32Array));
+      for (const p of [PART.paint, PART.glass, PART.head, PART.tail, PART.tyre, PART.trim]) expect(parts.has(p)).toBe(true);
+      if (kind !== 'bus') expect(parts.has(PART.plate)).toBe(true);
+      const far = carGeometry(kind, 0).body;
+      expect(far.getAttribute('position').count).toBeLessThan(g.getAttribute('position').count * 0.6);
+    }
+    const show = carGeometry('luxSedan', 1, true);
+    expect(show.glass).not.toBeNull();
+    const seats = Array.from((show.body.getAttribute('aPart') as THREE.BufferAttribute).array as Float32Array).filter((p) => p === PART.seat).length;
+    expect(seats).toBeGreaterThan(0);
+  });
+
+  it('puts the expensive cars where the money is, and supercars are rare', async () => {
+    const { CAR_SPECS, pickCar } = await import('../src/explorer/carModels');
+    let seed = 7;
+    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const tally = (area: string) => {
+      const t: Record<string, number> = {};
+      for (let i = 0; i < 4000; i++) {
+        const tier = CAR_SPECS[pickCar(area, r)].tier;
+        t[tier] = (t[tier] ?? 0) + 1 / 4000;
+      }
+      return t;
+    };
+    const down = tally('downtown');
+    const villas = tally('villas');
+    const souk = tally('souk');
+    const mixed = tally('mixed');
+    const top = (t: Record<string, number>) => (t.luxury ?? 0) + (t.super ?? 0);
+    expect(top(down)).toBeGreaterThan(0.2);
+    expect(top(villas)).toBeGreaterThan(0.25);
+    expect(top(mixed)).toBeLessThan(0.05);
+    expect(top(souk)).toBe(0);
+    // a few top-tier cars only: supercars are a couple in a hundred even downtown
+    expect(down.super).toBeGreaterThan(0.005);
+    expect(down.super).toBeLessThan(0.04);
+    expect(souk.economy).toBeGreaterThan(down.economy * 3);
+    expect((souk.service ?? 0)).toBeGreaterThan(down.service ?? 0);
+  });
+
+  it('knows the kind of area at a point', () => {
+    const w = freshWorld();
+    const city = Object.values(w.settlements).find((s) => generateLayout(s).style === 'futuristic')!;
+    const L = generateLayout(city);
+    return import('../src/explorer/layout').then(({ districtLookup }) => {
+      const at = districtLookup(L);
+      const kinds = new Set(L.buildings.filter((b) => b.district).slice(0, 400).map((b) => at(b.x, b.z)));
+      expect(kinds.size).toBeGreaterThan(1);
+      const dt = L.features?.modelEstates?.find((e) => e.kind === 'downtown');
+      if (dt) expect(at(dt.x, dt.z + 100)).toBe('downtown');
+      const other = Object.values(w.settlements).find((s) => generateLayout(s).style !== 'futuristic')!;
+      expect(districtLookup(generateLayout(other))(0, 0)).toBe('plain');
+    });
+  });
+});

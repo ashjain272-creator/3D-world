@@ -5,6 +5,7 @@ import { Rng } from '../sim/rng';
 import { nightUniform } from './City';
 import { texturedMaterial } from './env';
 import { distanceScale } from './lod';
+import { CarFleet, type CarKind, carMaterial, paintFor, pickCar } from './carModels';
 import { sampleRoad, type HighwayData, type Road } from './roadNetwork';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -138,13 +139,8 @@ const pillarGeo = new THREE.CylinderGeometry(0.9, 1.1, 1, 14).translate(0, 0.5, 
 const capGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 1, 6).translate(0, 0.5, 0);
 const lampGeo = new THREE.BoxGeometry(1, 1, 1);
-const carBody = new THREE.CapsuleGeometry(0.85, 2.6, 3, 8).rotateX(Math.PI / 2).scale(1, 0.62, 1);
-const carCabin = new THREE.CapsuleGeometry(0.6, 1.2, 3, 8).rotateX(Math.PI / 2).scale(1, 0.75, 1).translate(0, 0.55, -0.15);
-// flattened lamp lenses that sit flush with the nose and tail
-const lightGeo = new THREE.SphereGeometry(0.16, 8, 4).scale(1.3, 0.55, 0.35);
-const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 10).rotateZ(Math.PI / 2);
 
-export function Highways({ data, quality, civColor }: { data: HighwayData; quality: Quality; civColor: string }) {
+export function Highways({ data, quality, civColor, districtAt }: { data: HighwayData; quality: Quality; civColor: string; districtAt?: (x: number, z: number) => string }) {
   const shadows = quality === 'high';
   const decks = useMemo(() => buildDecks(data.roads), [data]);
   const mats = useMemo(
@@ -156,10 +152,6 @@ export function Highways({ data, quality, civColor }: { data: HighwayData; quali
       metal: new THREE.MeshStandardMaterial({ color: '#8a9098', roughness: 0.4, metalness: 0.7 }),
       lamp: new THREE.MeshBasicMaterial({ color: '#fff2d8', toneMapped: false }),
       sign: new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
-      car: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3, metalness: 0.65 }),
-      glass: new THREE.MeshStandardMaterial({ color: '#1a2230', roughness: 0.1, metalness: 0.8 }),
-      carLight: new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
-      tyre: new THREE.MeshStandardMaterial({ color: '#16181b', roughness: 0.9 }),
     }),
     [civColor],
   );
@@ -235,7 +227,7 @@ export function Highways({ data, quality, civColor }: { data: HighwayData; quali
       <Inst list={parts.lamps} geo={lampGeo} mat={mats.lamp} />
       <Inst list={parts.gantry} geo={capGeo} mat={mats.metal} />
       <InstC list={parts.signs} geo={capGeo} mat={mats.sign} />
-      {quality !== 'low' && <Traffic roads={data.roads} quality={quality} mats={mats} />}
+      {quality !== 'low' && <Traffic roads={data.roads} quality={quality} districtAt={districtAt} />}
     </group>
   );
 }
@@ -270,115 +262,90 @@ function InstC({ list, geo, mat }: { list: { m: THREE.Matrix4; c: THREE.Color }[
   return <instancedMesh ref={ref} args={[geo, mat, list.length]} />;
 }
 
-const CAR_COLORS = ['#e8e8ec', '#1c1e22', '#8a9098', '#b8262a', '#1f3f7a', '#f0f0f0', '#2a2a2e', '#c8c4b8', '#5a6a3a', '#d8a020'];
+/** Lorries and buses keep to the slow lane. */
+const HEAVY = new Set<CarKind>(['bus', 'truck']);
 
-/** Cars driving on every road level, both directions, each in its lane at its own speed, with head and tail lights. */
-function Traffic({ roads, quality, mats }: { roads: Road[]; quality: Quality; mats: Record<string, THREE.Material> }) {
+/**
+ * Cars driving on every road level, both directions, each lane flowing at its own steady speed
+ * (so nobody drives through anybody). Which cars depends on where: the area a car starts in
+ * (the district of the nearest building) picks its kind, with its tier's paint (see carModels).
+ * Near the camera they are the full models; further off the light ones; beyond, not drawn.
+ */
+function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quality; districtAt?: (x: number, z: number) => string }) {
   const { camera } = useThree();
   const cars = useMemo(() => {
     const rng = new Rng(roads.length * 101 + 9);
-    const out: { r: Road; d: number; dir: number; lane: number; speed: number; c: THREE.Color }[] = [];
+    const r = () => rng.next();
+    const out: { r: Road; d: number; dir: number; lane: number; speed: number; kind: CarKind; c: THREE.Color }[] = [];
     const density = quality === 'high' ? 1 : 0.6;
-    for (const r of roads) {
-      const total = r.dist[r.dist.length - 1];
-      const perLane = Math.round((total / (r.kind === 'street' ? 55 : 38)) * density);
-      const dirs = r.lanes >= 2 || r.kind === 'street' ? [1, -1] : [1];
-      for (const dir of dirs) for (let lane = 0; lane < Math.max(1, r.lanes); lane++) for (let k = 0; k < perLane; k++) out.push({ r, d: rng.range(0, total), dir, lane, speed: (r.kind === 'street' ? 9 : r.kind === 'ramp' ? 14 : 20) + rng.range(-3, 6) - lane * 2, c: new THREE.Color(rng.pick(CAR_COLORS)) });
+    const p = new THREE.Vector3();
+    for (const road of roads) {
+      const total = road.dist[road.dist.length - 1];
+      const perLane = Math.max(1, Math.round((total / (road.kind === 'street' ? 55 : 38)) * density));
+      const lanes = Math.max(1, road.lanes);
+      const dirs = road.lanes >= 2 || road.kind === 'street' ? [1, -1] : [1];
+      for (const dir of dirs)
+        for (let lane = 0; lane < lanes; lane++) {
+          const speed = (road.kind === 'street' ? 9 : road.kind === 'ramp' ? 14 : 20) + rng.range(-2, 4) - lane * 2;
+          const gap = total / perLane;
+          for (let k = 0; k < perLane; k++) {
+            const d = (k * gap + rng.range(0, Math.max(0, gap - 15) * 0.5)) % total;
+            sampleRoad(road, d, p);
+            const area = road.kind === 'street' ? (districtAt?.(p.x, p.z) ?? 'mixed') : 'mixed';
+            let kind = pickCar(area, r);
+            for (let t = 0; t < 6 && HEAVY.has(kind) && lane !== lanes - 1; t++) kind = pickCar(area, r);
+            if (HEAVY.has(kind) && lane !== lanes - 1) kind = 'sedan';
+            out.push({ r: road, d, dir, lane, speed, kind, c: paintFor(kind, r) });
+          }
+        }
     }
     return out;
-  }, [roads, quality]);
-  const body = useRef<THREE.InstancedMesh>(null);
-  const cabin = useRef<THREE.InstancedMesh>(null);
-  const lights = useRef<THREE.InstancedMesh>(null);
-  const wheels = useRef<THREE.InstancedMesh>(null);
+  }, [roads, quality, districtAt]);
+  const kinds = useMemo(() => {
+    const n = new Map<CarKind, number>();
+    for (const c of cars) n.set(c.kind, (n.get(c.kind) ?? 0) + 1);
+    return [...n.entries()];
+  }, [cars]);
+  const mat = useMemo(() => carMaterial(), []);
+  const fleet = useMemo(() => new CarFleet(kinds, mat, quality === 'high', 'traffic'), [kinds, mat, quality]);
+  useEffect(
+    () => () => {
+      fleet.dispose();
+      mat.dispose();
+    },
+    [fleet, mat],
+  );
   const tmp = useMemo(() => ({ v: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3() }), []);
-  const init = useRef(false);
   useFrame((_, rawDt) => {
-    const b = body.current;
-    const c = cabin.current;
-    const l = lights.current;
-    const wh = wheels.current;
-    if (!b || !c || !l || !wh) return;
     const dt = Math.min(rawDt, 0.1);
-    if (!init.current) {
-      const head = new THREE.Color('#fff6e0');
-      const tail = new THREE.Color('#ff2a1a');
-      cars.forEach((car, i) => {
-        b.setColorAt(i, car.c);
-        l.setColorAt(i * 4, head);
-        l.setColorAt(i * 4 + 1, head);
-        l.setColorAt(i * 4 + 2, tail);
-        l.setColorAt(i * 4 + 3, tail);
-      });
-      if (b.instanceColor) b.instanceColor.needsUpdate = true;
-      if (l.instanceColor) l.instanceColor.needsUpdate = true;
-      init.current = true;
-    }
     // every car keeps driving, but only those near the camera are drawn: they are packed into the
-    // front of the instance buffers and the draw count is cut to them
+    // front of their kind's buffers and the draw count is cut to them
     const reach = 520 * distanceScale(0.45);
+    const near = quality === 'high' ? 150 : 110;
     const camX = camera.position.x;
+    const camY = camera.position.y;
     const camZ = camera.position.z;
-    let i = 0;
-    cars.forEach((car) => {
+    fleet.begin();
+    for (const car of cars) {
       const r = car.r;
       const total = r.dist[r.dist.length - 1];
       car.d += car.speed * dt * car.dir;
-      if (!r.closed) {
-        if (car.d > total) car.d -= total;
-        if (car.d < 0) car.d += total;
-      }
+      if (car.d > total) car.d -= total;
+      if (car.d < 0) car.d += total;
       let ang = sampleRoad(r, car.d, tmp.p);
-      if ((tmp.p.x - camX) ** 2 + (tmp.p.z - camZ) ** 2 > reach * reach) return;
-      b.setColorAt(i, car.c);
+      const d2 = (tmp.p.x - camX) ** 2 + (tmp.p.z - camZ) ** 2;
+      if (d2 > reach * reach) continue;
       if (car.dir < 0) ang += Math.PI;
       // keep right: offset from the centre line by lane
       const laneW = r.kind === 'street' ? 2.6 : (r.width / 2 - 1.2) / Math.max(1, r.lanes);
       const off = r.lanes >= 2 || r.kind === 'street' ? 0.9 + laneW * (car.lane + 0.5) : 0;
-      const nx = -Math.cos(ang);
-      const nz = Math.sin(ang);
-      tmp.v.set(tmp.p.x + nx * off, tmp.p.y + 0.72, tmp.p.z + nz * off);
+      tmp.v.set(tmp.p.x - Math.cos(ang) * off, tmp.p.y, tmp.p.z + Math.sin(ang) * off);
       tmp.q.setFromAxisAngle(tmp.up, ang);
       tmp.m.compose(tmp.v, tmp.q, tmp.one);
-      b.setMatrixAt(i, tmp.m);
-      c.setMatrixAt(i, tmp.m);
-      const fx = Math.sin(ang);
-      const fz = Math.cos(ang);
-      const sx = Math.cos(ang);
-      const sz = -Math.sin(ang);
-      const put = (k: number, along: number, side: number, y: number) => {
-        tmp.m.compose(new THREE.Vector3(tmp.v.x + fx * along + sx * side, tmp.v.y + y, tmp.v.z + fz * along + sz * side), tmp.q, tmp.one);
-        l.setMatrixAt(i * 4 + k, tmp.m);
-      };
-      put(0, 2.1, 0.5, 0.0);
-      put(1, 2.1, -0.5, 0.0);
-      put(2, -2.1, 0.5, 0.08);
-      put(3, -2.1, -0.5, 0.08);
-      let k = 0;
-      for (const along of [1.35, -1.35])
-        for (const side of [0.8, -0.8]) {
-          tmp.m.compose(new THREE.Vector3(tmp.v.x + fx * along + sx * side, tmp.v.y - 0.36, tmp.v.z + fz * along + sz * side), tmp.q, tmp.one);
-          wh.setMatrixAt(i * 4 + k++, tmp.m);
-        }
-      i++;
-    });
-    b.count = i;
-    c.count = i;
-    l.count = i * 4;
-    wh.count = i * 4;
-    if (b.instanceColor) b.instanceColor.needsUpdate = true;
-    b.instanceMatrix.needsUpdate = true;
-    c.instanceMatrix.needsUpdate = true;
-    l.instanceMatrix.needsUpdate = true;
-    wh.instanceMatrix.needsUpdate = true;
+      fleet.add(car.kind, tmp.m, car.c, d2 + (tmp.p.y - camY) ** 2 < near * near);
+    }
+    fleet.end();
   });
   if (!cars.length) return null;
-  return (
-    <group>
-      <instancedMesh ref={body} args={[carBody, mats.car, cars.length]} frustumCulled={false} castShadow={quality === 'high'} />
-      <instancedMesh ref={cabin} args={[carCabin, mats.glass, cars.length]} frustumCulled={false} />
-      <instancedMesh ref={lights} args={[lightGeo, mats.carLight, cars.length * 4]} frustumCulled={false} />
-      <instancedMesh ref={wheels} args={[wheelGeo, mats.tyre, cars.length * 4]} frustumCulled={false} />
-    </group>
-  );
+  return <primitive object={fleet.group} />;
 }

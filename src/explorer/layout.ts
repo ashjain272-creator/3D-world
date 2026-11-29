@@ -1957,3 +1957,42 @@ export function groundWildLayout(l: Layout, t: { height: (x: number, z: number) 
   });
   return { ...l, spawn: { ...l.spawn, x: sx, z: sz }, landmarks, colliders };
 }
+
+/**
+ * The kind of area at a point: the district of the nearest building (within a few hundred
+ * metres), or the model estate it lies in; other cities count as 'plain'. Used to pick what
+ * people wear and what they drive.
+ */
+export function districtLookup(layout: Layout): (x: number, z: number) => string {
+  if (layout.style !== 'futuristic') return () => 'plain';
+  const C = 80;
+  const grid = new Map<string, Building[]>();
+  for (const b of layout.buildings) {
+    if (!b.district) continue;
+    const k = `${Math.floor(b.x / C)},${Math.floor(b.z / C)}`;
+    const list = grid.get(k);
+    if (list) list.push(b);
+    else grid.set(k, [b]);
+  }
+  const estates = layout.features?.modelEstates ?? [];
+  return (x, z) => {
+    for (const e of estates) {
+      const r = e.kind === 'downtown' ? 720 : e.compact ? 140 : 220;
+      if (Math.abs(x - e.x) < r && Math.abs(z - e.z) < r) return e.kind === 'downtown' ? 'downtown' : 'residences';
+    }
+    const gx = Math.floor(x / C);
+    const gz = Math.floor(z / C);
+    let best = Infinity;
+    let d = 'mixed';
+    for (let i = -2; i <= 2; i++)
+      for (let j = -2; j <= 2; j++)
+        for (const b of grid.get(`${gx + i},${gz + j}`) ?? []) {
+          const dd = (b.x - x) ** 2 + (b.z - z) ** 2;
+          if (dd < best) {
+            best = dd;
+            d = b.district!;
+          }
+        }
+    return d;
+  };
+}

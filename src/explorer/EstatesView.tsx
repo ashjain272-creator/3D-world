@@ -10,6 +10,7 @@ import { type Estates, estatePlaces } from './modelEstates';
 import { playerCommands, playerState } from './explorerStore';
 import { humanoidGeometry, humanoidInstancedMaterial, type Outfit } from './humanoid';
 import { MIXES, type Role, roleFrom, wear } from './wardrobe';
+import { CarFleet, type CarKind, carMaterial, paintFor, pickCar, seeded, sharedCarGeometry } from './carModels';
 
 /** Simpler stand-ins for round pieces seen from a distance (a tree's canopy, a dome, a column). */
 const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
@@ -147,7 +148,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     data.estates.forEach((e, ei) => {
       const byKey = new Map<string, { shape: keyof typeof GEOMETRY; mat: keyof typeof mats; refs: { mover: number; m: THREE.Matrix4; c: THREE.Color }[] }>();
       e.movers.forEach((mv, mi) => {
-        if (mv.human) return; // walkers are dressed figures (below)
+        if (mv.human || mv.car) return; // walkers are dressed figures, cars detailed models (below)
         for (const p of mv.pieces) {
           const k = `${p.shape}|${p.mat}`;
           let g = byKey.get(k);
@@ -269,6 +270,53 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     },
     [people],
   );
+  // ── cars: detailed models, the kind picked for the area (the business district's kerbs and car
+  // park lined with executive cars and the odd supercar; see carModels): parked ones in tiles
+  // like the other pieces, moving ones in a fleet refilled every frame
+  const carMat = useMemo(() => carMaterial(), []);
+  const parked = useMemo(() => {
+    const byKind = new Map<CarKind, LodItem[]>();
+    for (const e of data.estates)
+      for (const c of e.kit.cars ?? []) {
+        const r = seeded(c.seed);
+        const kind = pickCar(c.area, r);
+        // kit cars face +x at yaw 0, the models +z: a quarter turn
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + c.x, y0 + c.y, e.site.z + c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw + Math.PI / 2), new THREE.Vector3(1, 1, 1));
+        const list = byKind.get(kind) ?? [];
+        list.push({ m, c: paintFor(kind, r), x: m.elements[12], z: m.elements[14] });
+        byKind.set(kind, list);
+      }
+    const far = quality === 'low' ? 0.6 : 1;
+    return [...byKind.entries()].map(([kind, items]) => ({
+      key: `estate-cars-${kind}`,
+      items,
+      levels: [
+        { geometry: sharedCarGeometry(kind, 1).body, material: carMat, maxDist: (quality === 'high' ? 150 : 110) * far, castShadow: quality === 'high', receiveShadow: true, groundScale: 1 },
+        { geometry: sharedCarGeometry(kind, 0).body, material: carMat, maxDist: 420 * far, groundScale: 0.5 },
+      ] as LodLevel[],
+    }));
+  }, [data, y0, quality, carMat]);
+  const traffic = useMemo(() => {
+    const refs: { estate: number; mover: number; kind: CarKind; c: THREE.Color }[] = [];
+    const counts = new Map<CarKind, number>();
+    data.estates.forEach((e, ei) =>
+      e.movers.forEach((mv, mi) => {
+        if (!mv.car) return;
+        const r = seeded(mv.car.seed);
+        const kind = pickCar(mv.car.area, r);
+        refs.push({ estate: ei, mover: mi, kind, c: paintFor(kind, r) });
+        counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      }),
+    );
+    return { refs, fleet: new CarFleet(counts, carMat, quality === 'high', 'estate-traffic') };
+  }, [data, carMat, quality]);
+  useEffect(
+    () => () => {
+      traffic.fleet.dispose();
+      carMat.dispose();
+    },
+    [traffic, carMat],
+  );
   const { camera, clock } = useThree();
   const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0), zero: new THREE.Matrix4().makeScale(0, 0, 0), quarter: new THREE.Matrix4().makeRotationY(Math.PI / 2) }), []);
   // lifts: stepping into a lift's doorway takes you to its other end; you must step out of the
@@ -288,6 +336,8 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     }
     if (!inside) lift.current.armed = true;
     // poses once per mover per frame, then every piece of every mover
+    traffic.fleet.begin();
+    const nearCar = quality === 'high' ? 150 : 110;
     data.estates.forEach((e, ei) => {
       // movers only animate near an estate (or seen from high above)
       const half = Math.max(e.site.rect.x1 - e.site.rect.x0, e.site.rect.z1 - e.site.rect.z0) / 2;
@@ -313,6 +363,18 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         });
         w.mesh.instanceMatrix.needsUpdate = true;
       }
+      if (poses)
+        for (const ref of traffic.refs) {
+          if (ref.estate !== ei) continue;
+          // movers face +x, the models +z: a quarter turn
+          tmp.out.multiplyMatrices(poses[ref.mover], tmp.quarter);
+          const dx = tmp.out.elements[12] - camera.position.x;
+          const dy = tmp.out.elements[13] - camera.position.y;
+          const dz = tmp.out.elements[14] - camera.position.z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > 700 * 700) continue;
+          traffic.fleet.add(ref.kind, tmp.out, ref.c, d2 < nearCar * nearCar);
+        }
       for (const m of moving) {
         if (m.estate !== ei) continue;
         m.mesh.visible = !!poses;
@@ -321,6 +383,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         m.mesh.instanceMatrix.needsUpdate = true;
       }
     });
+    traffic.fleet.end();
     const n = nightUniform.value;
     // the demo's day and dusk settings, blended by the game's night
     (mats.window as THREE.MeshStandardMaterial).emissiveIntensity = 0.12 + n * 1.58;
@@ -335,6 +398,10 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       {moving.map((m) => (
         <primitive key={m.mesh.name} object={m.mesh} />
       ))}
+      {parked.map((s) => (
+        <TiledInstances key={s.key} items={s.items} levels={s.levels} tileSize={240} name={s.key} />
+      ))}
+      <primitive object={traffic.fleet.group} />
       {people.standing && <primitive object={people.standing} />}
       {people.walking && <primitive object={people.walking.mesh} />}
       {estatePlaces(data.estates.map((e) => e.site)).map((p) => (

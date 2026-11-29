@@ -16,7 +16,8 @@ import type { TerrainData } from './terrain';
 import { BUMP_GLSL, NOISE_GLSL, detail, env, foliageMaterial, texturedMaterial } from './env';
 
 /** Shared 0..1 night factor, driven by the sky each frame. */
-export const nightUniform = { value: 0 };
+import { nightUniform } from "./night";
+export { nightUniform };
 
 /**
  * Buildings seen from far away: the plain stand-in that carries the skyline. After dark it shows

@@ -90,7 +90,8 @@ export function buildDowntown(k: Kit, opts: { interiors?: boolean } = {}) {
   k.solid(190, 95, 34, 28);
   keep.push({ x: 190, z: 95, w: 50, d: 44 });
   // ── old town: sand-coloured courtyard blocks in a street grid, south and west
-  oldTown(k, keep, r);
+  const empty: Rect[] = [];
+  oldTown(k, keep, r, empty);
   // ── roads: the ring boulevard, the highway with its elevated metro, streets
   ring(k, r);
   highway(k, r);
@@ -388,7 +389,14 @@ function mall(k: Kit, x: number, z: number, r: () => number, open = false) {
   // the car park
   for (let lv = 0; lv < 4; lv++) {
     k.add('box', 'white', x + 10, 0.2 + lv * 3.4, z - D / 2 - 40, 200, 0.4, 50, '#e8e6e0');
-    for (let a = -95; a <= 95; a += 2.8) if (r() < 0.6) k.add('box', 'car', x + 10 + a, 0.6 + lv * 3.4, z - D / 2 - 40 + (r() < 0.5 ? -12 : 12), 1.8, 1.2, 4.2, pick(['#f4f4f4', '#1a1a1a', '#8a9098', '#b0202a', '#1e3c6e'], r));
+    for (let a = -95; a <= 95; a += 2.8)
+      if (r() < 0.6) {
+        const cz = z - D / 2 - 40 + (r() < 0.5 ? -12 : 12);
+        const c = pick(['#f4f4f4', '#1a1a1a', '#8a9098', '#b0202a', '#1e3c6e'], r);
+        // (in the game, a detailed car nosed into its bay)
+        if (k.cars) k.cars.push({ x: x + 10 + a, y: 0.6 + lv * 3.4, z: cz, yaw: cz < z - D / 2 - 40 ? Math.PI / 2 : -Math.PI / 2, area: 'downtown', seed: Math.round(a * 7 + lv * 1013 + cz * 31) });
+        else k.add('box', 'car', x + 10 + a, 0.6 + lv * 3.4, cz, 1.8, 1.2, 4.2, c);
+      }
     k.add('box', 'glow', x + 10, 3.2 + lv * 3.4, z - D / 2 - 15, 200, 0.1, 0.2, '#fff0d0');
   }
   for (let a = -96; a <= 96; a += 12) for (const s of [-1, 1]) k.add('box', 'white', x + 10 + a, 0.2, z - D / 2 - 40 + s * 24, 0.8, 13.6, 0.8, '#e8e6e0');
@@ -441,7 +449,7 @@ function souk(k: Kit, x: number, z: number, r: () => number, open = false) {
  * blocks of five to nine floors: arched windows lit warm, crenellated parapets, wind towers and
  * roof pergolas, a pool and palms in each courtyard.
  */
-function oldTown(k: Kit, keep: Rect[], r: () => number) {
+function oldTown(k: Kit, keep: Rect[], r: () => number, empty?: Rect[]) {
   const free = (x: number, z: number, w: number, d: number) => keep.every((q) => Math.abs(x - q.x) > (q.w + w) / 2 + 6 || Math.abs(z - q.z) > (q.d + d) / 2 + 6);
   const inRing = (x: number, z: number) => ((x - 0) / 470) ** 2 + ((z - 30) / 370) ** 2;
   const cell = 62;
@@ -459,7 +467,7 @@ function oldTown(k: Kit, keep: Rect[], r: () => number) {
       } else if (r() < 0.7) {
         glassTower(k, { x: gx, z: gz, w: 26, d: 24, floors: 14 + Math.floor(r() * 16), plan: r() < 0.5 ? 'rect' : 'chamfer', seed: rng(Math.round(gx * 3 + gz)), glow: '#7ab8ff', crown: 'crownRing' });
         k.solid(gx, gz, 26, 24);
-      }
+      } else empty?.push({ x: gx, z: gz, w, d });
       keep.push({ x: gx, z: gz, w, d });
       // the streets along this cell's south and east sides, with lane marks and the odd car
       k.add('box', 'asphalt', gx, 0.21, gz + cell / 2, cell + 9, 0.05, 9, '#3c4046');
@@ -698,6 +706,10 @@ const CAR_COLOURS = ['#f4f4f4', '#1a1a1a', '#8a9098', '#b0202a', '#1e3c6e', '#d8
 /** A car pointing along local +x when yaw is 0, with head and tail lights. */
 function car(k: Kit, x: number, z: number, yaw: number, r: () => number) {
   const c = pick(CAR_COLOURS, r);
+  if (k.cars) {
+    k.cars.push({ x, y: 0, z, yaw, area: k.mix === 'mall' || k.mix === 'souk' ? 'downtown' : k.mix, seed: Math.round(x * 131 + z * 17) });
+    return;
+  }
   const fx = Math.cos(yaw);
   const fz = -Math.sin(yaw);
   k.add('box', 'car', x, 0.5, z, 4.4, 0.75, 1.85, c, yaw);

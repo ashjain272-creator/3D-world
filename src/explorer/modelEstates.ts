@@ -45,6 +45,7 @@ export function buildEstates(sites: EstateSite[], y0 = 0): Estates | null {
     // copies go into a kit that is thrown away
     kit.moving = new Kit();
     kit.humans = [];
+    kit.cars = [];
     if (site.kind === 'residences') buildSite(kit, undefined, { compact: site.compact });
     else buildDowntown(kit, { interiors: true });
     estates.push({ site, kit, movers: site.kind === 'residences' ? residencesMotion() : downtownMotion() });

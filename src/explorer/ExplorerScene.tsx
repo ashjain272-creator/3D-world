@@ -11,7 +11,7 @@ import { Vegetation } from './FloraScene';
 import { Fauna } from './Fauna';
 import { Highways } from './Highways';
 import type { HighwayData } from './roadNetwork';
-import type { ColliderGrid, Layout } from './layout';
+import { type ColliderGrid, type Layout, districtLookup } from './layout';
 import type { VegetationData } from './vegetation';
 import { Inhabitants } from './People';
 import { Crowd } from './Crowd';
@@ -60,6 +60,7 @@ export function ExplorerScene(p: Props) {
       return u === null ? v : v === null ? u : Math.max(u, v);
     };
   }, [p.highways, p.estates]);
+  const districtAt = useMemo(() => districtLookup(p.layout), [p.layout]);
   const spots = useMemo(() => (p.layout.features?.modelEstates ? estateSpots(p.layout.features.modelEstates) : []), [p.layout]);
   // shader detail is baked into materials when they are built; remount the scene when quality changes
   setDetail(quality);
@@ -89,7 +90,7 @@ export function ExplorerScene(p: Props) {
             <Fauna t={p.terrain} quality={quality} city={!!p.settlement} />
           </>
         )}
-        {p.highways && <Highways data={p.highways} quality={quality} civColor={p.civColor} />}
+        {p.highways && <Highways data={p.highways} quality={quality} civColor={p.civColor} districtAt={districtAt} />}
         <City layout={p.layout} t={p.terrain} quality={quality} civColor={p.civColor} />
         {p.estates && <ModelEstates data={p.estates} y0={p.terrain.flatHeight} quality={quality} />}
         <DrawDistance groundY={p.terrain.flatHeight} />

@@ -1,8 +1,9 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useApp } from '../state/store';
 import { playerCommands, playerState, sceneDebug, useExplorer } from './explorerStore';
+import { carMaterial, sharedCarGeometry } from './carModels';
 import { CAR, type CarState, type MetroRide, boardAt, stationExit, stationNear, stepCar, trainAt } from './vehicle';
 import { resolveCollisionsGrid, type ColliderGrid, type Layout } from './layout';
 import { humanoidGeometry, humanoidMaterial } from './humanoid';
@@ -354,36 +355,19 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
   );
 }
 
-/** The player's car: a low silver coupé with lit lamps, front along +z. */
+/** The player's car: a silver grand tourer (the full model, see carModels), front along +z. */
 function PlayerCar() {
-  return (
-    <group>
-      <mesh position={[0, 0.55, 0]} castShadow>
-        <boxGeometry args={[1.9, 0.7, 4.5]} />
-        <meshStandardMaterial color="#c8ccd2" roughness={0.25} metalness={0.7} />
-      </mesh>
-      <mesh position={[0, 1.15, -0.3]} castShadow>
-        <boxGeometry args={[1.7, 0.55, 2.2]} />
-        <meshStandardMaterial color="#1b222a" roughness={0.1} metalness={0.6} />
-      </mesh>
-      {[-1, 1].map((sx) => (
-        <group key={sx}>
-          <mesh position={[sx * 0.65, 0.65, 2.26]}>
-            <boxGeometry args={[0.4, 0.15, 0.05]} />
-            <meshBasicMaterial color="#fff6e0" toneMapped={false} />
-          </mesh>
-          <mesh position={[sx * 0.65, 0.7, -2.26]}>
-            <boxGeometry args={[0.45, 0.14, 0.05]} />
-            <meshBasicMaterial color="#ff2a2a" toneMapped={false} />
-          </mesh>
-          {[-1.45, 1.45].map((wz) => (
-            <mesh key={wz} position={[sx * 0.95, 0.34, wz]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.34, 0.34, 0.28, 12]} />
-              <meshStandardMaterial color="#1a1a1a" roughness={0.9} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </group>
-  );
+  const mesh = useMemo(() => {
+    const m = new THREE.InstancedMesh(sharedCarGeometry('gt', 1).body, carMaterial(), 1);
+    m.setMatrixAt(0, new THREE.Matrix4());
+    m.setColorAt(0, new THREE.Color('#c4c8ce'));
+    m.castShadow = true;
+    m.frustumCulled = false;
+    return m;
+  }, []);
+  useEffect(() => () => {
+    mesh.dispose();
+    (mesh.material as THREE.Material).dispose();
+  }, [mesh]);
+  return <primitive object={mesh} />;
 }

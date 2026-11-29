@@ -39,6 +39,11 @@ export class Kit {
    * kind of place they are in, which decides what they wear) instead of adding model pegs.
    */
   humans: { x: number; y: number; z: number; yaw: number; mix: string; role?: string; seed: number }[] | null = null;
+  /**
+   * In the game, cars are drawn as detailed models: `car()` then lists them here (front along +x
+   * at yaw 0, the kind of area deciding which car) instead of adding model blocks.
+   */
+  cars: { x: number; y: number; z: number; yaw: number; area: string; seed: number }[] | null = null;
   /** The kind of place people being added are in (see wardrobe MIXES), e.g. 'mall', 'souk'. */
   mix = 'mixed';
   /**

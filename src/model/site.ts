@@ -321,6 +321,10 @@ const CAR_COLOURS = ['#f4f4f4', '#1a1a1a', '#8a9098', '#b0202a', '#1e3c6e', '#d8
 
 function car(k: Kit, x: number, z: number, yaw: number, r: () => number) {
   const c = CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)];
+  if (k.cars) {
+    k.cars.push({ x, y: 0, z, yaw, area: 'residences', seed: Math.round(x * 131 + z * 17) });
+    return;
+  }
   const fx = Math.cos(yaw);
   const fz = -Math.sin(yaw);
   k.add('box', 'car', x, 0.3, z, 4.4, 0.75, 1.85, c, yaw);

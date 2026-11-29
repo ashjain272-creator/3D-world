@@ -8,6 +8,60 @@ import { type LodItem, type LodLevel, TiledInstances, drawDistance } from './lod
 import { Html } from '@react-three/drei';
 import { type Estates, estatePlaces } from './modelEstates';
 
+/** Simpler stand-ins for round pieces seen from a distance (a tree's canopy, a dome, a column). */
+const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
+  sphere: new THREE.IcosahedronGeometry(0.5, 0),
+  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 6).translate(0, 0.5, 0),
+  cone: new THREE.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0),
+  hemi: new THREE.SphereGeometry(0.5, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2),
+};
+
+/** How far small things draw (from the street; from high up everything draws further). */
+const REACH: Partial<Record<string, number>> = { figure: 220, paint: 320, car: 420, carGlass: 360, railing: 380, court: 600, trunk: 520, metal: 520 };
+
+/**
+ * Tower bodies seen from a distance, with their window panes painted on: the individual window
+ * pieces are not drawn out there. Residential walls get a 1.75 m bay, warm light; curtain glass
+ * a 4 m bay, cool light; the same share of rooms lit after dark as up close.
+ */
+function paintedBody(base: THREE.MeshStandardMaterial, mode: 'res' | 'glass' | 'old') {
+  const m = base.clone();
+  m.customProgramCacheKey = () => `estate-far-${mode}`;
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = nightUniform;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEW;\nvarying vec3 vEN;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vEW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        vEN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+      #else
+        vEW = (modelMatrix * vec4(position, 1.0)).xyz;
+        vEN = normalize(mat3(modelMatrix) * normal);
+      #endif`,
+    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying vec3 vEW;\nvarying vec3 vEN;\nfloat eHash(vec3 p){ vec3 q = fract(p * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          float side = 1.0 - step(0.5, abs(vEN.y));
+          float u = abs(vEN.x) > abs(vEN.z) ? vEW.z : vEW.x;
+          ${mode === 'res' ? 'vec2 bay = vec2(1.75, 3.2);' : mode === 'old' ? 'vec2 bay = vec2(3.6, 3.4);' : 'vec2 bay = vec2(4.0, 3.8);'}
+          vec2 cell = floor(vec2(u, vEW.y) / bay);
+          vec2 f = fract(vec2(u, vEW.y) / bay);
+          ${mode === 'old' ? 'float win = step(0.3, f.x) * step(f.x, 0.7) * step(0.2, f.y) * step(f.y, 0.85) * step(1.0, cell.y) * side;' : 'float win = step(0.12, f.x) * step(f.x, 0.88) * step(0.15, f.y) * step(f.y, 0.75) * step(2.0, cell.y) * side;'}
+          float h = eHash(vec3(cell, floor(vEN.x * 3.0 + vEN.z * 5.0)));
+          ${mode !== 'glass' ? 'float lit = step(0.18, h); vec3 lamp = mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.88, 0.66), fract(h * 7.3));' : 'float lit = step(0.4, h); vec3 lamp = mix(vec3(0.56, 0.72, 0.91), vec3(0.75, 0.85, 0.96), fract(h * 7.3));'}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.21, 0.26), win * 0.85);
+          totalEmissiveRadiance += lamp * win * lit * (0.06 + uNight * 1.2);
+        }`,
+      );
+  };
+  return m;
+}
+
 /**
  * Draws the model estates with the demo's own shapes and materials, in tiles that follow the
  * city's draw distance (near tiles from the street, everything from high up). The demo's
@@ -15,11 +69,31 @@ import { type Estates, estatePlaces } from './modelEstates';
  */
 export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number; quality: 'low' | 'medium' | 'high' }) {
   const mats = useMemo(() => makeModelMats(), []);
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  const farMats = useMemo(() => ({ wall: paintedBody(mats.wall as THREE.MeshStandardMaterial, 'res'), glass: paintedBody(mats.glass as THREE.MeshStandardMaterial, 'glass'), sand: paintedBody(mats.sand as THREE.MeshStandardMaterial, 'old') }), [mats]);
+  useEffect(
+    () => () => {
+      Object.values(mats).forEach((m) => m.dispose());
+      Object.values(farMats).forEach((m) => m.dispose());
+    },
+    [mats, farMats],
+  );
   const sets = useMemo(() => {
     const shadows = quality === 'high';
     const far = quality === 'low' ? 0.6 : 1;
     const out: { key: string; items: LodItem[]; levels: LodLevel[] }[] = [];
+    // near: the demo's own shapes; far: simpler round shapes, small props dropped, window panes
+    // painted onto the tower bodies (and the pane pieces themselves not drawn)
+    const levelsFor = (shape: keyof typeof GEOMETRY, mat: keyof typeof mats, size: 't' | 'b', s: { cast: boolean; receive: boolean }): LodLevel[] => {
+      const gs = size === 't' ? 0.85 : 0.5;
+      const near = { geometry: GEOMETRY[shape], material: mats[mat], castShadow: s.cast && shadows, receiveShadow: s.receive && quality !== 'low', groundScale: gs };
+      const reach = REACH[mat];
+      if (reach) return [{ ...near, maxDist: reach * far, castShadow: false }];
+      if (mat === 'window') return [{ ...near, maxDist: 420 * far, castShadow: false }];
+      if (mat === 'wall' || mat === 'glass' || (mat === 'sand' && shape === 'box')) return [{ ...near, maxDist: 420 * far }, { geometry: GEOMETRY[shape], material: farMats[mat], maxDist: 1600 * far, receiveShadow: quality !== 'low', groundScale: gs }];
+      const low = FAR[shape];
+      if (low) return [{ ...near, maxDist: 160 * far }, { geometry: low, material: mats[mat], maxDist: 1100 * far, castShadow: s.cast && shadows && size === 't', groundScale: gs }];
+      return [{ ...near, maxDist: 1100 * far }];
+    };
     for (const e of data.estates) {
       const offset = new THREE.Matrix4().makeTranslation(e.site.x, y0, e.site.z);
       for (const g of e.kit.groupList()) {
@@ -41,13 +115,13 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
           out.push({
             key: `estate-${e.site.kind}-${g.shape}-${g.mat}-${size}`,
             items,
-            levels: [{ geometry: GEOMETRY[g.shape], material: mats[g.mat], maxDist: 1100 * far, castShadow: s.cast && shadows, receiveShadow: s.receive && quality !== 'low', groundScale: size === 't' ? 0.85 : 0.5 }],
+            levels: levelsFor(g.shape, g.mat, size, s),
           });
         }
       }
     }
     return out;
-  }, [data, mats, y0, quality]);
+  }, [data, mats, farMats, y0, quality]);
   // the movers: one instanced mesh per shape and material across all of an estate's movers,
   // their matrices rewritten each frame from the poses
   const moving = useMemo(() => {

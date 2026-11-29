@@ -325,6 +325,24 @@ describe('futuristic districts', () => {
         expect(solid(p.spawn.x, p.spawn.z), p.name).toBe(false);
         expect(sites.some((e) => p.spawn.x > e.rect.x0 && p.spawn.x < e.rect.x1 && p.spawn.z > e.rect.z0 && p.spawn.z < e.rect.z1)).toBe(true);
       }
+      // residents' spots in the estates are open ground (inside the mall and souk: inside their
+      // walls), and the estates' walkers don't walk through buildings
+      const { estateSpots } = await import('../src/explorer/modelEstates');
+      const spots = estateSpots(sites);
+      expect(spots.length).toBeGreaterThan(town ? 3 : 8);
+      const blockedAt = (x: number, z: number, pad: number) => est.colliders.some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw + pad : Math.abs(c.x - x) < c.hw + pad && Math.abs(c.z - z) < c.hd + pad));
+      for (const sp of spots) {
+        expect(blockedAt(sp.x, sp.z, sp.r * 0.5), `spot ${sp.use} at ${sp.x.toFixed(0)},${sp.z.toFixed(0)}`).toBe(false);
+        expect(sites.some((e) => sp.x > e.rect.x0 && sp.x < e.rect.x1 && sp.z > e.rect.z0 && sp.z < e.rect.z1)).toBe(true);
+      }
+      for (const e of est.estates)
+        for (const mv of e.movers) {
+          if (mv.pieces[0].mat !== 'figure') continue;
+          for (let t = 0; t < 120; t += 3) {
+            const p = mv.pose(t);
+            expect(blockedAt(e.site.x + p.x, e.site.z + p.z, 0.2), `${e.site.kind} walker at ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false);
+          }
+        }
       // traffic, the train, the fountain and the walkers move, and stay inside their estates
       for (const e of est.estates) {
         expect(e.movers.length).toBeGreaterThan(e.site.kind === 'residences' ? 20 : 300);

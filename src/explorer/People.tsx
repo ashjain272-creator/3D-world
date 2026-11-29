@@ -55,7 +55,22 @@ interface Npc {
   hideOnArrive: boolean;
 }
 
-function pointFor(_world: World, c: Character, layout: Layout, rng: Rng): { target: [number, number]; hidden: boolean; wander: boolean } {
+/** Places beyond the streets residents also go to (the model estates): see modelEstates.ts. */
+interface Spot {
+  use: 'leisure' | 'eat' | 'social';
+  x: number;
+  z: number;
+  r: number;
+}
+
+function pointFor(_world: World, c: Character, layout: Layout, rng: Rng, spots: Spot[] = []): { target: [number, number]; hidden: boolean; wander: boolean } {
+  // some residents spend their free time, meals and meetings in the estates
+  const away = (use: Spot['use']): [number, number] | null => {
+    const list = spots.filter((s) => s.use === use);
+    if (!list.length || rng.next() > 0.3) return null;
+    const s = list[Math.floor(rng.next() * list.length)];
+    return [s.x + rng.range(-s.r, s.r), s.z + rng.range(-s.r, s.r)];
+  };
   const b = (slot: number, list: number[]) => layout.buildings[list[slot % list.length]];
   const home = layout.homes.length ? b(c.homeSlot, layout.homes) : undefined;
   const work = layout.works.length ? b(c.workSlot, layout.works) : undefined;
@@ -73,21 +88,24 @@ function pointFor(_world: World, c: Character, layout: Layout, rng: Rng): { targ
     }
     case 'study':
       return { target: archive ? [archive.x + archive.radius + 2, archive.z] : work?.door ?? plaza, hidden: false, wander: true };
-    case 'eat':
+    case 'eat': {
+      const a = away('eat');
+      if (a) return { target: a, hidden: false, wander: true };
       return { target: market ? [market.x + rng.range(-8, 8), market.z + rng.range(-8, 8)] : plaza, hidden: false, wander: true };
+    }
     case 'socialize': {
       // both parties converge on the same spot derived from the pair
       const other = c.activity.targetId ?? '';
       const key = [c.id, other].sort().join('|');
       const r = new Rng(hashString(key));
-      const spots = [...layout.parks, ...(layout.plazas.length ? [[layout.plazas[0].x, layout.plazas[0].z] as [number, number]] : [])];
-      const spot = spots.length ? spots[Math.floor(r.next() * spots.length)] : plaza;
+      const meet = [...layout.parks, ...(layout.plazas.length ? [[layout.plazas[0].x, layout.plazas[0].z] as [number, number]] : []), ...spots.filter((s) => s.use === 'social').map((s) => [s.x, s.z] as [number, number])];
+      const spot = meet.length ? meet[Math.floor(r.next() * meet.length)] : plaza;
       const side = c.id < other ? 1 : -1;
       return { target: [spot[0] + side * 1.1, spot[1]], hidden: false, wander: false };
     }
     case 'leisure':
     case 'create':
-      return { target: park(), hidden: false, wander: true };
+      return { target: away('leisure') ?? park(), hidden: false, wander: true };
     case 'mourn': {
       const mon = layout.landmarks.find((l) => l.kind === 'monument' || l.kind === 'temple' || l.kind === 'garden');
       return { target: mon ? [mon.x + mon.radius + 2, mon.z] : park(), hidden: false, wander: false };
@@ -105,7 +123,7 @@ function pointFor(_world: World, c: Character, layout: Layout, rng: Rng): { targ
 const ringGeo = new THREE.RingGeometry(0.55, 0.68, 28);
 const ringMat = new THREE.MeshBasicMaterial({ color: '#6fd6ff', transparent: true, opacity: 0.55, depthWrite: false });
 
-export function Inhabitants({ settlementId, layout, t, onPick }: { settlementId: string; layout: Layout; t: TerrainData; onPick: (id: string) => void }) {
+export function Inhabitants({ settlementId, layout, t, onPick, spots = [], floor }: { settlementId: string; layout: Layout; t: TerrainData; onPick: (id: string) => void; spots?: Spot[]; /** Raised floors people stand on (the mall's). */ floor?: (x: number, z: number, y: number) => number | null }) {
   const world = getWorld();
   const [ids, setIds] = useState<string[]>([]);
   const npcs = useRef(new Map<string, Npc>());
@@ -136,14 +154,14 @@ export function Inhabitants({ settlementId, layout, t, onPick }: { settlementId:
     for (const id of ids) {
       if (npcs.current.has(id)) continue;
       const c = world.characters[id];
-      const p = pointFor(world, c, layout, rng);
+      const p = pointFor(world, c, layout, rng, spots);
       npcs.current.set(id, { id, pos: new THREE.Vector3(p.target[0], t.flatHeight, p.target[1]), path: [], activityKey: '', hidden: p.hidden, wander: null, wanderAt: 0, facing: 0, moving: false, hideOnArrive: p.hidden });
     }
     for (const id of [...npcs.current.keys()]) if (!ids.includes(id)) {
       npcs.current.delete(id);
       npcPositions.delete(id);
     }
-  }, [ids, world, layout, t]);
+  }, [ids, world, layout, t, spots]);
 
   useEffect(() => () => npcPositions.clear(), []);
 
@@ -168,8 +186,15 @@ export function Inhabitants({ settlementId, layout, t, onPick }: { settlementId:
       if (key !== npc.activityKey) {
         npc.activityKey = key;
         const live = fe ? { ...c, activity: { ...c.activity, type: fe.type as ActivityType, startedAt: fe.startedAt, endsAt: fe.endsAt, targetId: fe.targetId, description: fe.description } } : c;
-        const p = pointFor(w, live, layout, rng);
-        npc.path = routeBetween(layout.graph, [npc.pos.x, npc.pos.z], p.target);
+        const p = pointFor(w, live, layout, rng, spots);
+        // the estates lie beyond the streets: people going to or from one arrive there directly
+        // (they took the metro or a car), the rest walk the streets
+        const far = Math.hypot(p.target[0] - npc.pos.x, p.target[1] - npc.pos.z) > 350;
+        npc.path = far ? [] : routeBetween(layout.graph, [npc.pos.x, npc.pos.z], p.target);
+        if (far) {
+          npc.pos.x = p.target[0];
+          npc.pos.z = p.target[1];
+        }
         npc.hidden = false;
         npc.hideOnArrive = p.hidden;
         npc.wander = p.wander ? p.target : null;
@@ -203,7 +228,8 @@ export function Inhabitants({ settlementId, layout, t, onPick }: { settlementId:
         npc.path = [[npc.wander[0] + rng.range(-5, 5), npc.wander[1] + rng.range(-5, 5)]];
       }
       if (isTalking) npc.facing = Math.atan2(playerState.x - npc.pos.x, playerState.z - npc.pos.z);
-      npc.pos.y = t.height(npc.pos.x, npc.pos.z);
+      const gy = t.height(npc.pos.x, npc.pos.z);
+      npc.pos.y = Math.max(gy, floor?.(npc.pos.x, npc.pos.z, gy + 0.5) ?? -Infinity);
       // named figures beyond 150 m are culled (their labels already are)
       g.visible = !npc.hidden && (npc.pos.x - camera.position.x) ** 2 + (npc.pos.z - camera.position.z) ** 2 < 150 * 150;
       g.position.copy(npc.pos);

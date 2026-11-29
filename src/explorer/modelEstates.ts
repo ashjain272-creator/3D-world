@@ -99,3 +99,35 @@ export function estatePlaces(sites: EstateSite[]): EstatePlace[] {
   }
   return out;
 }
+
+/**
+ * Where the city's residents go in the estates: the Residences' pool deck and gardens for leisure,
+ * the mall's court and the souk's street to eat and shop, the lake promenade to meet. `r` is how
+ * far they wander round the spot.
+ */
+export interface EstateSpot {
+  use: 'leisure' | 'eat' | 'social';
+  x: number;
+  z: number;
+  r: number;
+}
+
+export function estateSpots(sites: EstateSite[]): EstateSpot[] {
+  const out: EstateSpot[] = [];
+  for (const e of sites) {
+    if (e.kind === 'residences') {
+      out.push({ use: 'leisure', x: e.x - 10, z: e.z - 18, r: 6 }, { use: 'leisure', x: e.x + 20, z: e.z + 7, r: 6 }, { use: 'leisure', x: e.x - 22, z: e.z + 30, r: 5 }, { use: 'social', x: e.x + 25, z: e.z + 72, r: 6 });
+    } else {
+      out.push(
+        { use: 'eat', x: e.x + 300, z: e.z + 30, r: 6 },
+        { use: 'eat', x: e.x + 345, z: e.z - 10, r: 6 },
+        { use: 'eat', x: e.x - 20, z: e.z + 211, r: 6 },
+        { use: 'eat', x: e.x + 90, z: e.z + 211, r: 6 },
+        { use: 'social', x: e.x - 60, z: e.z + 185, r: 6 },
+        { use: 'social', x: e.x + 160, z: e.z + 185, r: 6 },
+        { use: 'leisure', x: e.x + 70, z: e.z - 60, r: 5 },
+      );
+    }
+  }
+  return out;
+}

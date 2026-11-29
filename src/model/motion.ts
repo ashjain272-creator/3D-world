@@ -102,6 +102,37 @@ function drive(pts: P2[], closed: boolean, speed: number, phase: number, reverse
   };
 }
 
+const CLOTHES = ['#f4f4f2', '#1e2a3a', '#c8102e', '#4aa3d8', '#2f4f3f', '#e8a030', '#6a4a8a', '#d8d2c4'];
+
+/** A walker: body and head, bobbing slightly as they go. */
+function walkerPieces(r: () => number): MPiece[] {
+  const h = 1.55 + r() * 0.3;
+  return [
+    piece('cyl', 'figure', 0, 0, 0, 0.42, h * 0.82, 0.32, CLOTHES[Math.floor(r() * CLOTHES.length)]),
+    piece('sphere', 'figure', 0, h * 0.9, 0, 0.26, 0.3, 0.26, ['#e8c4a0', '#c89870', '#8a5a3a', '#f0d0b0'][Math.floor(r() * 4)]),
+  ];
+}
+
+/** Walk back and forth along a line at walking pace, turning at each end. */
+function stroll(pts: P2[], y: number, speed: number, phase: number): (t: number) => MPose {
+  const dist = [0];
+  for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const L = dist[dist.length - 1];
+  return (t) => {
+    const u = (((phase * 2 * L + t * speed) % (2 * L)) + 2 * L) % (2 * L);
+    const back = u > L;
+    const s = back ? 2 * L - u : u;
+    let i = 1;
+    while (i < dist.length - 1 && dist[i] < s) i++;
+    const a = pts[i - 1];
+    const b = pts[i];
+    const f = (s - dist[i - 1]) / (dist[i] - dist[i - 1] || 1);
+    const dx = (b[0] - a[0]) * (back ? -1 : 1);
+    const dz = (b[1] - a[1]) * (back ? -1 : 1);
+    return { x: a[0] + (b[0] - a[0]) * f, y: y + Math.abs(Math.sin(t * 6 + phase * 40)) * 0.05, z: a[1] + (b[1] - a[1]) * f, yaw: Math.atan2(-dz, dx) };
+  };
+}
+
 /** Traffic on the Residences boulevard (the same lanes as the still cars of the demo). */
 export function residencesMotion(): MMover[] {
   const r = rng(31);
@@ -118,6 +149,21 @@ export function residencesMotion(): MMover[] {
       for (let k = 0; k < 8; k++)
         out.push({ pieces: carPieces(CAR_COLOURS[Math.floor(r() * CAR_COLOURS.length)]), pose: drive(line, false, lane < 6 ? 11 : 14, k / 8 + r() * 0.05, s > 0, 0) });
     }
+  // residents strolling the paths and the pool deck (the paths of site.ts, a lane off centre)
+  const walks: P2[][] = [
+    [[-42, -22.8], [50, -22.8]],
+    [[-42, 12.5], [50, 12.5]],
+    [[-41.5, -22.5], [-41.5, 12]],
+    [[50.5, -22.5], [50.5, 12]],
+    [[-21.5, 10], [-21.5, 96]],
+    [[-85, 73], [135, 73]],
+    [[70.5, 8], [70.5, 52]],
+    [[-65.5, 8], [-65.5, 52]],
+    [[-30, -16], [38, -16]],
+    [[-30, 4], [38, 4]],
+  ];
+  for (const w of walks)
+    for (let q = 0; q < 4; q++) out.push({ pieces: walkerPieces(r), pose: stroll(w, 0.35, 1.1 + r() * 0.4, r()) });
   return out;
 }
 
@@ -192,25 +238,44 @@ export function downtownMotion(): MMover[] {
       pose: (t) => ({ x: fx, y: 0.75, z: fz, yaw: 0, sy: h * (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 1.4 - q * 0.32))) }),
     });
   }
-  // people strolling round the lake, both ways
-  const CLOTHES = ['#f4f4f2', '#1e2a3a', '#c8102e', '#4aa3d8', '#2f4f3f', '#e8a030', '#6a4a8a', '#d8d2c4'];
+  // shoppers walking the mall's aisles (on its raised floor) and the souk's street
+  // (clear of the gallery columns, the escalators at z 69-85, the kiosks and the planters)
+  const aisles: P2[][] = [
+    [[210, -60], [430, -60]],
+    [[210, 60], [430, 60]],
+    [[214, -50], [214, 60]],
+    [[426, -50], [426, 60]],
+    [[230, 52], [410, 52]],
+    [[230, -24], [410, -24]],
+    [[250, -50], [250, 60]],
+    [[390, -50], [390, 60]],
+  ];
+  for (const a of aisles) for (let q = 0; q < 6; q++) out.push({ pieces: walkerPieces(r), pose: stroll(a, 0.95, 1.0 + r() * 0.4, r()) });
+  for (let q = 0; q < 24; q++) out.push({ pieces: walkerPieces(r), pose: stroll([[-70, 210.5 + r() * 2], [150, 210.5 + r() * 2]], 0.35, 0.9 + r() * 0.4, r()) });
+  // people strolling round the lake
+  // (the promenade's east end runs into the mall: the walkers turn back at its wall)
+  const inMall = (x: number, z: number) => x > 186 && x < 454 && z > -84 && z < 104;
   for (let i = 0; i < 160; i++) {
     const a0 = r() * Math.PI * 2;
     const ra = 200 + r() * 6;
     const rb = 70 + r() * 6;
-    const dir = r() < 0.5 ? 1 : -1;
-    const w = (1.1 + r() * 0.4) / 140;
-    const h = 1.55 + r() * 0.3;
-    out.push({
-      pieces: [
-        piece('cyl', 'figure', 0, 0, 0, 0.42, h * 0.82, 0.32, CLOTHES[Math.floor(r() * CLOTHES.length)]),
-        piece('sphere', 'figure', 0, h * 0.9, 0, 0.26, 0.3, 0.26, ['#e8c4a0', '#c89870', '#8a5a3a', '#f0d0b0'][Math.floor(r() * 4)]),
-      ],
-      pose: (t) => {
-        const a = a0 + dir * w * t;
-        return { x: 40 + Math.cos(a) * ra, y: 0.3 + Math.abs(Math.sin(t * 6 + i)) * 0.05, z: 110 + Math.sin(a) * rb, yaw: Math.atan2(-dir * Math.cos(a) * rb, -dir * Math.sin(a) * ra) };
-      },
-    });
+    r(); // (was the walking direction: kept so the random sequence stays the same)
+    const speed = 1.1 + r() * 0.4;
+    void a0;
+    const ring: P2[] = [];
+    for (let q = 0; q < 240; q++) {
+      const a = (q / 240) * Math.PI * 2;
+      ring.push([40 + Math.cos(a) * ra, 110 + Math.sin(a) * rb]);
+    }
+    // the open arc of the ring outside the mall, starting just past it
+    let s0 = ring.findIndex((p, q) => inMall(...p) && !inMall(...ring[(q + 1) % ring.length]));
+    if (s0 < 0) s0 = 0;
+    const arc: P2[] = [];
+    for (let q = 1; q <= ring.length; q++) {
+      const p = ring[(s0 + q) % ring.length];
+      if (!inMall(...p)) arc.push(p);
+    }
+    out.push({ pieces: walkerPieces(r), pose: stroll(arc, 0.3, speed, r()) });
   }
   return out;
 }

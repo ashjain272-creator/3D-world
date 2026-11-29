@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { sceneDebug } from './explorerStore';
 import { Smoke } from './Smoke';
-import { Districts } from './Districts';
+import { Districts } from './DistrictsView';
 import { generateDistricts } from './districts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Building, BuildingKind, Layout, PlacedLandmark } from './layout';

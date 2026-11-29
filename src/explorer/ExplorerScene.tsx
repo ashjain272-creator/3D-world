@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { ModelEstates } from './ModelEstates';
+import { ModelEstates } from './EstatesView';
 import type { Estates } from './modelEstates';
 import { Suspense } from 'react';
 import * as THREE from 'three';

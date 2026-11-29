@@ -1087,7 +1087,7 @@ The two scenes from the scale-model demo are now in the game beside the futurist
 - **Ground:** each estate has levelled ground (`estateSites` in `layout.ts`, added to the terrain's flats). The map grows to take Downtown.
 - **Terrain:** the grid keeps its triangle budget, so the larger capital map has coarser ground detail beyond the flat areas.
 - **Collisions:** the buildings block movement. The builders now record their footprints in the kit (`Kit.solid`), and `modelEstates.ts` turns those into colliders.
-- **Drawing:** the estates are drawn in tiles that follow the city's height-aware draw distance (`ModelEstates.tsx`). Tall pieces keep the skyline from the street, and everything draws from high up.
+- **Drawing:** the estates are drawn in tiles that follow the city's height-aware draw distance (`EstatesView.tsx`). Tall pieces keep the skyline from the street, and everything draws from high up.
 - **Night:** windows, pools and lamps follow the game's clock instead of the demo's dusk/day switch.
 - **Shared materials:** the demo and the game take them from `src/demo/model/materials.ts`.
 

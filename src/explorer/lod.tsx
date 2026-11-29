@@ -37,6 +37,30 @@ export function DrawDistance({ groundY }: { groundY: number }) {
   return null;
 }
 
+/**
+ * Shadows from high up: measured on an Apple M4, a frame over the city is limited by the CPU
+ * issuing draw calls, and the shadow pass draws every caster a second time. From high above, a
+ * shadow map a few frames old cannot be seen, so it is redrawn every third frame up there (every
+ * other frame at middle heights) and every frame near the ground.
+ */
+export function ShadowThrottle() {
+  const { gl } = useThree();
+  const frame = { n: 0 };
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl]);
+  useFrame(() => {
+    frame.n++;
+    const every = drawDistance.t > 0.6 ? 3 : drawDistance.t > 0.3 ? 2 : 1;
+    if (frame.n % every === 0) gl.shadowMap.needsUpdate = true;
+  });
+  return null;
+}
+
 /** The distance scale for a level at the current camera height. */
 export function distanceScale(groundScale = 0.45): number {
   const t = drawDistance.t;

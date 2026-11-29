@@ -61,6 +61,9 @@ export function ShadowThrottle() {
   return null;
 }
 
+/** Camera-height share above which skyline sets switch to their coarse aerial tiles. */
+export const AERIAL = 0.9;
+
 /** The distance scale for a level at the current camera height. */
 export function distanceScale(groundScale = 0.45): number {
   const t = drawDistance.t;
@@ -83,7 +86,7 @@ export const lodStats: Record<string, { tiles: number; visibleTiles: number; ins
  * the camera, or nothing when beyond the farthest level (distance culling).
  * Tiles are also frustum-culled by three.js via their bounding spheres.
  */
-export function TiledInstances({ items, levels, tileSize = 120, name = 'instances' }: { items: LodItem[]; levels: LodLevel[]; tileSize?: number; name?: string }) {
+export function TiledInstances({ items, levels, tileSize = 120, name = 'instances', aerial = true }: { items: LodItem[]; levels: LodLevel[]; tileSize?: number; name?: string; /** Use coarse tiles from high up (see below). */ aerial?: boolean }) {
   const { camera } = useThree();
   const tiles = useMemo(() => {
     const groups = new Map<string, LodItem[]>();
@@ -124,20 +127,84 @@ export function TiledInstances({ items, levels, tileSize = 120, name = 'instance
     }
     return out;
   }, [items, levels, tileSize]);
+  // From high above, a frame is limited by the CPU issuing draw calls (measured on an Apple M4),
+  // and every tile of every set is a call. Sets that carry the skyline far out (their last level
+  // reaching 900 m or more) also get coarse tiles, four times as wide, drawn with their last
+  // (simplest) level: up there they replace the fine tiles.
+  const last = levels[levels.length - 1];
+  const coarse = useMemo(() => {
+    if (!aerial || !last || last.maxDist < 900) return null;
+    const big = tileSize * 4;
+    const groups = new Map<string, LodItem[]>();
+    for (const it of items) {
+      const key = `${Math.floor(it.x / big)},${Math.floor(it.z / big)}`;
+      const g = groups.get(key);
+      if (g) g.push(it);
+      else groups.set(key, [it]);
+    }
+    if (groups.size * 2 > tiles.length) return null;
+    const out: { cx: number; cz: number; radius: number; mesh: THREE.InstancedMesh }[] = [];
+    for (const list of groups.values()) {
+      let cx = 0,
+        cz = 0;
+      for (const it of list) {
+        cx += it.x;
+        cz += it.z;
+      }
+      cx /= list.length;
+      cz /= list.length;
+      let radius = 0;
+      for (const it of list) radius = Math.max(radius, Math.hypot(it.x - cx, it.z - cz));
+      const mesh = new THREE.InstancedMesh(last.geometry, last.material, list.length);
+      mesh.name = `${name}-coarse`;
+      list.forEach((it, i) => {
+        mesh.setMatrixAt(i, it.m);
+        if (it.c) mesh.setColorAt(i, it.c);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.castShadow = !!last.castShadow;
+      mesh.receiveShadow = !!last.receiveShadow;
+      mesh.visible = false;
+      out.push({ cx, cz, radius, mesh });
+    }
+    return out;
+  }, [items, last, tileSize, tiles.length, name, aerial]);
   const group = useMemo(() => new THREE.Group(), []);
   useEffect(() => {
     for (const t of tiles) for (const m of t.meshes) group.add(m);
+    if (coarse) for (const c of coarse) group.add(c.mesh);
     return () => {
       for (const t of tiles) for (const m of t.meshes) {
         group.remove(m);
         m.dispose();
       }
+      if (coarse)
+        for (const c of coarse) {
+          group.remove(c.mesh);
+          c.mesh.dispose();
+        }
     };
-  }, [tiles, group]);
+  }, [tiles, coarse, group]);
   useFrame(() => {
     let visible = 0;
     let drawn = 0;
+    const high = !!coarse && drawDistance.t > AERIAL;
+    if (coarse)
+      for (const c of coarse) {
+        const d = Math.max(0, Math.hypot(camera.position.x - c.cx, camera.position.z - c.cz) - c.radius);
+        c.mesh.visible = high && d < last.maxDist * distanceScale(last.groundScale);
+        if (c.mesh.visible) {
+          visible++;
+          drawn += c.mesh.count;
+        }
+      }
     for (const t of tiles) {
+      if (high) {
+        for (const m of t.meshes) m.visible = false;
+        continue;
+      }
       const d = Math.max(0, Math.hypot(camera.position.x - t.cx, camera.position.z - t.cz) - t.radius);
       let shown = -1;
       for (let i = 0; i < levels.length; i++) {

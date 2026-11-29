@@ -677,7 +677,7 @@ export function City({ layout, t, quality, civColor }: { layout: Layout; t: Terr
       <Instanced items={furniture.lit} geometry={unitBox} material={mats.sign} />
       {lineGeo && <mesh geometry={lineGeo} material={mats.glow} />}
       {/* Futuristic */}
-      <TiledInstances items={groups.box} levels={boxLevels} tileSize={90} name="buildings" />
+      <TiledInstances items={groups.box} levels={boxLevels} tileSize={90} name="buildings" aerial={false} />
       <Instanced items={groups.caps} geometry={unitBox} material={mats.glow} />
       <Instanced items={groups.antenna} geometry={unitCyl} material={mats.plain} />
       <Instanced items={groups.glowBits} geometry={unitBox} material={mats.glow} />

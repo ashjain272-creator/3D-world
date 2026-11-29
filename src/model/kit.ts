@@ -35,6 +35,13 @@ export class Kit {
    */
   moving: Kit = this;
   /**
+   * In the game, people are drawn as dressed figures: `person()` then lists them here (with the
+   * kind of place they are in, which decides what they wear) instead of adding model pegs.
+   */
+  humans: { x: number; y: number; z: number; yaw: number; mix: string; role?: string; seed: number }[] | null = null;
+  /** The kind of place people being added are in (see wardrobe MIXES), e.g. 'mall', 'souk'. */
+  mix = 'mixed';
+  /**
    * Footprints of the solid buildings (local x, z), for walk-through checks in the game. `top`,
    * when given, is the height they stop at (a walker standing higher passes over them).
    */

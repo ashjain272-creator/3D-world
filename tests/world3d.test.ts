@@ -337,7 +337,7 @@ describe('futuristic districts', () => {
       }
       for (const e of est.estates)
         for (const mv of e.movers) {
-          if (mv.pieces[0].mat !== 'figure') continue;
+          if (!mv.human) continue;
           for (let t = 0; t < 120; t += 3) {
             const p = mv.pose(t);
             expect(blockedAt(e.site.x + p.x, e.site.z + p.z, 0.2), `${e.site.kind} walker at ${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(false);

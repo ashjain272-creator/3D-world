@@ -8,6 +8,8 @@ import { type LodItem, type LodLevel, TiledInstances, drawDistance } from './lod
 import { Html } from '@react-three/drei';
 import { type Estates, estatePlaces } from './modelEstates';
 import { playerCommands, playerState } from './explorerStore';
+import { humanoidGeometry, humanoidInstancedMaterial, type Outfit } from './humanoid';
+import { MIXES, type Role, roleFrom, wear } from './wardrobe';
 
 /** Simpler stand-ins for round pieces seen from a distance (a tree's canopy, a dome, a column). */
 const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
@@ -145,6 +147,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     data.estates.forEach((e, ei) => {
       const byKey = new Map<string, { shape: keyof typeof GEOMETRY; mat: keyof typeof mats; refs: { mover: number; m: THREE.Matrix4; c: THREE.Color }[] }>();
       e.movers.forEach((mv, mi) => {
+        if (mv.human) return; // walkers are dressed figures (below)
         for (const p of mv.pieces) {
           const k = `${p.shape}|${p.mat}`;
           let g = byKey.get(k);
@@ -170,8 +173,104 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     return out;
   }, [data, mats, quality, y0]);
   useEffect(() => () => moving.forEach((m) => m.mesh.dispose()), [moving]);
+  // ── people: dressed figures, standing (set once) and walking (moved every frame), clothed for
+  // the kind of place they are in, or for their job where they have one (staff)
+  const people = useMemo(() => {
+    const dress = (g: THREE.BufferGeometry, outfits: Outfit[]) => {
+      const n = outfits.length;
+      const a = (k: string, size: number) => {
+        const attr = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size);
+        g.setAttribute(k, attr);
+        return attr;
+      };
+      const shirt = a('iShirt', 3);
+      const pants = a('iPants', 3);
+      const skin = a('iSkin', 3);
+      const hair = a('iHair', 4);
+      const walk = a('iWalk', 2);
+      const jacket = a('iJacket', 3);
+      const accent = a('iAccent', 3);
+      outfits.forEach((o, i) => {
+        shirt.setXYZ(i, o.shirt.r, o.shirt.g, o.shirt.b);
+        pants.setXYZ(i, o.pants.r, o.pants.g, o.pants.b);
+        skin.setXYZ(i, o.skin.r, o.skin.g, o.skin.b);
+        hair.setXYZW(i, o.hair.r, o.hair.g, o.hair.b, (o.longHair ? 1 : 0) + 2 * (o.garb ?? 0));
+        const j = o.jacket ?? new THREE.Color('#222');
+        jacket.setXYZ(i, j.r, j.g, j.b);
+        const ac = o.accent ?? new THREE.Color('#800');
+        accent.setXYZ(i, ac.r, ac.g, ac.b);
+        walk.setXY(i, (i * 2.399) % 6.28, 0);
+      });
+      walk.setUsage(THREE.DynamicDrawUsage);
+    };
+    const rngOf = (seed: number) => {
+      let s0 = seed >>> 0 || 1;
+      return () => {
+        s0 = (s0 + 0x6d2b79f5) >>> 0;
+        let t = s0;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const outfit = (mix: string, seed: number, role?: string) => {
+      const r = rngOf(seed);
+      return wear((role as Role) ?? roleFrom(MIXES[mix] ?? MIXES.mixed, r), r);
+    };
+    const material = humanoidInstancedMaterial();
+    const out: { standing: THREE.InstancedMesh | null; walking: { mesh: THREE.InstancedMesh; refs: { estate: number; mover: number }[] } | null; material: THREE.Material } = { standing: null, walking: null, material };
+    // standing people
+    const stand: { m: THREE.Matrix4; o: Outfit }[] = [];
+    for (const e of data.estates)
+      for (const h of e.kit.humans ?? []) {
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + h.x, y0 + h.y, e.site.z + h.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.yaw), new THREE.Vector3(1, 1, 1));
+        stand.push({ m, o: outfit(h.mix, h.seed, h.role) });
+      }
+    if (stand.length) {
+      const g = humanoidGeometry(true).clone();
+      dress(g, stand.map((p) => p.o));
+      const mesh = new THREE.InstancedMesh(g, material, stand.length);
+      stand.forEach((p, i) => mesh.setMatrixAt(i, p.m));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.castShadow = quality === 'high';
+      mesh.receiveShadow = quality !== 'low';
+      mesh.name = 'estate-people';
+      out.standing = mesh;
+    }
+    // walkers
+    const refs: { estate: number; mover: number }[] = [];
+    const wout: Outfit[] = [];
+    data.estates.forEach((e, ei) =>
+      e.movers.forEach((mv, mi) => {
+        if (!mv.human) return;
+        refs.push({ estate: ei, mover: mi });
+        wout.push(outfit(mv.human.mix, mv.human.seed));
+      }),
+    );
+    if (refs.length) {
+      const g = humanoidGeometry(true).clone();
+      dress(g, wout);
+      const walk = g.getAttribute('iWalk') as THREE.InstancedBufferAttribute;
+      for (let i = 0; i < refs.length; i++) walk.setXY(i, (i * 2.399) % 6.28, 9);
+      const mesh = new THREE.InstancedMesh(g, material, refs.length);
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = quality !== 'low';
+      mesh.name = 'estate-walkers';
+      out.walking = { mesh, refs };
+    }
+    return out;
+  }, [data, y0, quality]);
+  useEffect(
+    () => () => {
+      people.standing?.dispose();
+      people.walking?.mesh.dispose();
+      people.material.dispose();
+    },
+    [people],
+  );
   const { camera, clock } = useThree();
-  const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0) }), []);
+  const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0), zero: new THREE.Matrix4().makeScale(0, 0, 0), quarter: new THREE.Matrix4().makeRotationY(Math.PI / 2) }), []);
   // lifts: stepping into a lift's doorway takes you to its other end; you must step out of the
   // doorway you arrive by before another ride
   const lift = useRef({ armed: true });
@@ -201,6 +300,19 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
             return new THREE.Matrix4().compose(tmp.p.set(e.site.x + p.x, y0 + p.y, e.site.z + p.z), tmp.q, tmp.s.set(s, s * (p.sy ?? 1), s));
           })
         : null;
+      if (people.walking) {
+        const w = people.walking;
+        w.refs.forEach((ref, i) => {
+          if (ref.estate !== ei) return;
+          if (!poses) {
+            w.mesh.setMatrixAt(i, tmp.zero);
+            return;
+          }
+          // movers face +x, figures +z: a quarter turn
+          w.mesh.setMatrixAt(i, tmp.out.multiplyMatrices(poses[ref.mover], tmp.quarter));
+        });
+        w.mesh.instanceMatrix.needsUpdate = true;
+      }
       for (const m of moving) {
         if (m.estate !== ei) continue;
         m.mesh.visible = !!poses;
@@ -223,6 +335,8 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       {moving.map((m) => (
         <primitive key={m.mesh.name} object={m.mesh} />
       ))}
+      {people.standing && <primitive object={people.standing} />}
+      {people.walking && <primitive object={people.walking.mesh} />}
       {estatePlaces(data.estates.map((e) => e.site)).map((p) => (
         <Html key={p.id} center position={[p.x, y0 + p.labelY, p.z]} style={{ pointerEvents: 'none' }} zIndexRange={[5, 0]}>
           <div className="poi-label">

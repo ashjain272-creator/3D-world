@@ -29,6 +29,7 @@ type Rect = { x: number; z: number; w: number; d: number };
  */
 export function buildDowntown(k: Kit, opts: { interiors?: boolean } = {}) {
   const open = !!opts.interiors;
+  k.mix = 'downtown';
   const r = rng(21);
   const keep: Rect[] = [];
   // the ground: pale paving with lawns laid over it
@@ -781,6 +782,8 @@ const SHOP_SIGNS = ['#ff5a5a', '#5ad1ff', '#ffd25a', '#a57bff', '#5aff9c', '#ff8
 function mallInterior(k: Kit, x: number, z: number, W: number, D: number, H: number, doors: { w: number[]; s: number[]; e: number[] }) {
   const r = rng(77);
   const t = 2;
+  const prevMix = k.mix;
+  k.mix = 'mall';
   void H; // the interior ceiling stands well below the roof
   const iw = W - 2 * t;
   const id = D - 2 * t;
@@ -901,6 +904,7 @@ function mallInterior(k: Kit, x: number, z: number, W: number, D: number, H: num
     if (Math.hypot(px - x, pz - fz) < 9) continue;
     person(k, px, fl + 0.05, pz, r);
   }
+  k.mix = prevMix;
 }
 
 /** The souk's walls: a back wall, end walls, the arcade front with doorways (in place of the block). */
@@ -965,7 +969,10 @@ function soukInterior(k: Kit, x: number, z: number, W: number, D: number, doorwa
   // a warm light strip along the ceiling of the street
   k.add('box', 'glow', x, 11.5, z - 2, W - 8, 0.05, 1.2, '#ffd9a0');
   // people browsing
+  const prevMix = k.mix;
+  k.mix = 'souk';
   for (let i = 0; i < 45; i++) person(k, x + (r() - 0.5) * (W - 12), 0.3, z - 6 + r() * 6, r);
+  k.mix = prevMix;
   void doorway;
 }
 

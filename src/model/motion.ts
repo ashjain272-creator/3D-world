@@ -28,6 +28,8 @@ export interface MPose {
 export interface MMover {
   pieces: MPiece[];
   pose: (t: number) => MPose;
+  /** A walker: drawn as a dressed figure in the game, clothed for this kind of place. */
+  human?: { mix: string; seed: number };
 }
 
 type P2 = [number, number];
@@ -163,7 +165,7 @@ export function residencesMotion(): MMover[] {
     [[-30, 4], [38, 4]],
   ];
   for (const w of walks)
-    for (let q = 0; q < 4; q++) out.push({ pieces: walkerPieces(r), pose: stroll(w, 0.35, 1.1 + r() * 0.4, r()) });
+    for (let q = 0; q < 4; q++) out.push({ pieces: walkerPieces(r), human: { mix: 'residences', seed: Math.floor(r() * 1e9) }, pose: stroll(w, 0.35, 1.1 + r() * 0.4, r()) });
   return out;
 }
 
@@ -250,8 +252,8 @@ export function downtownMotion(): MMover[] {
     [[250, -50], [250, 60]],
     [[390, -50], [390, 60]],
   ];
-  for (const a of aisles) for (let q = 0; q < 6; q++) out.push({ pieces: walkerPieces(r), pose: stroll(a, 0.95, 1.0 + r() * 0.4, r()) });
-  for (let q = 0; q < 24; q++) out.push({ pieces: walkerPieces(r), pose: stroll([[-70, 210.5 + r() * 2], [150, 210.5 + r() * 2]], 0.35, 0.9 + r() * 0.4, r()) });
+  for (const a of aisles) for (let q = 0; q < 6; q++) out.push({ pieces: walkerPieces(r), human: { mix: 'mall', seed: Math.floor(r() * 1e9) }, pose: stroll(a, 0.95, 1.0 + r() * 0.4, r()) });
+  for (let q = 0; q < 24; q++) out.push({ pieces: walkerPieces(r), human: { mix: 'souk', seed: Math.floor(r() * 1e9) }, pose: stroll([[-70, 210.5 + r() * 2], [150, 210.5 + r() * 2]], 0.35, 0.9 + r() * 0.4, r()) });
   // people strolling round the lake
   // (the promenade's east end runs into the mall: the walkers turn back at its wall)
   const inMall = (x: number, z: number) => x > 186 && x < 454 && z > -84 && z < 104;
@@ -275,7 +277,7 @@ export function downtownMotion(): MMover[] {
       const p = ring[(s0 + q) % ring.length];
       if (!inMall(...p)) arc.push(p);
     }
-    out.push({ pieces: walkerPieces(r), pose: stroll(arc, 0.3, speed, r()) });
+    out.push({ pieces: walkerPieces(r), human: { mix: 'downtown', seed: Math.floor(r() * 1e9) }, pose: stroll(arc, 0.3, speed, r()) });
   }
   return out;
 }

@@ -19,6 +19,7 @@ const LEAVES = ['#3f6f2e', '#4a7d34', '#567f3a', '#33612a', '#5f8a3e', '#41753a'
  */
 /** `compact`: a town's block, the same towers shorter. */
 export function buildSite(k: Kit, outside?: Kit, opts: { compact?: boolean } = {}) {
+  k.mix = 'residences';
   const r = rng(7);
   const keep: Rect[] = [];
   const base = 0.25;
@@ -215,10 +216,19 @@ export function buildSite(k: Kit, outside?: Kit, opts: { compact?: boolean } = {
 const CLOTHES = ['#f4f4f2', '#1e2a3a', '#c8102e', '#4aa3d8', '#2f4f3f', '#e8a030', '#6a4a8a', '#d8d2c4'];
 
 /** A scale-model figure: a body in coloured clothes and a head. */
-export function person(k: Kit, x: number, y: number, z: number, r: () => number) {
+export function person(k: Kit, x: number, y: number, z: number, r: () => number, role?: string, yaw?: number) {
   const h = 1.55 + r() * 0.3;
-  k.add('cyl', 'figure', x, y, z, 0.42, h * 0.82, 0.32, CLOTHES[Math.floor(r() * CLOTHES.length)], r() * 6);
-  k.add('sphere', 'figure', x, y + h * 0.9, z, 0.26, 0.3, 0.26, ['#e8c4a0', '#c89870', '#8a5a3a', '#f0d0b0'][Math.floor(r() * 4)]);
+  const cloth = CLOTHES[Math.floor(r() * CLOTHES.length)];
+  const turn = r() * 6;
+  const skin = ['#e8c4a0', '#c89870', '#8a5a3a', '#f0d0b0'][Math.floor(r() * 4)];
+  // in the game: a dressed figure, clothed for the place (the random draws above are kept, so the
+  // rest of the scene is built the same either way)
+  if (k.humans) {
+    k.humans.push({ x, y, z, yaw: yaw ?? turn, mix: k.mix, role, seed: Math.floor(h * 1e6 + turn * 1e4) });
+    return;
+  }
+  k.add('cyl', 'figure', x, y, z, 0.42, h * 0.82, 0.32, cloth, yaw ?? turn);
+  k.add('sphere', 'figure', x, y + h * 0.9, z, 0.26, 0.3, 0.26, skin);
 }
 
 /** A model tree: a slim trunk and a round, slightly lumpy canopy of foam-green blobs. */

@@ -1110,3 +1110,54 @@ The two scenes from the scale-model demo are now in the game beside the futurist
 The extra triangles are the estates' towers in view.
 
 Screenshots: `docs/screenshots/estates/`.
+
+## Estates joined to the city, set in motion, on the map; the far city fixed
+
+**Roads**
+- **Residences:** the Residences block now sits so its boulevard lines up with the inland expressway, which runs straight on into it.
+- **Downtown:** a new road leaves the inland expressway east of the city, runs inland past the airport's east side, and turns onto Downtown's highway.
+- **Towns:** a town's block sits inland of the expressway, because the coast is too close for the boulevard to line up. A short link road joins them.
+- **Clipping:** the expressways stop at an estate's edge instead of crossing its grounds.
+- **Site positions:** these now live in the city's features (`features.modelEstates`), so the terrain, the roads and the estates all read the same sites.
+
+**Moving parts** (`src/demo/model/motion.ts`; the demo page itself stays still). In the game, these replace their still copies:
+- traffic in both directions on the Residences boulevard, Downtown's ring road and the 10-lane highway;
+- the metro train shuttling along the viaduct and stopping at the station;
+- the 70 fountain jets rising and falling in waves;
+- 160 people strolling round the lake.
+
+Movers animate only when you are near an estate or high above it.
+
+**On the map**
+- **Places:** The Residences, Downtown Lake and The Needle are labelled in the scene and marked on the minimap.
+- **Locations:** the list (M) has a "Near *city*" section that sets you down at each place: the Residences entrance plaza, the lake promenade, and the Needle's park.
+
+**Terrain**
+- **Before:** on the large capital map (5.2 km), the terrain had one 14.8 m grid.
+- **Now:** heights are kept every 7.5 m over the city, the airfield and the estates, and the mesh is 11 m there and 20 m out towards the mountains (`terrain.inner`, `meshAxis`).
+
+**Estates from a distance**
+- **Round shapes:** trees, domes and columns switch to low-poly shapes beyond 160 m.
+- **Small things:** people, cars, court markings and railings are dropped at a distance.
+- **Windows:** beyond about 420 m, window panes are painted onto the tower, glass and old-town walls by a shader instead of drawn as thousands of pieces. Rooms are lit after dark in the same shares as up close.
+
+**The city's far towers**
+- **At night:** the far detail level used to glow a uniform pale blue. It now shows window cells lit room by room, with the same share lit and the same colour as the near level.
+- **By day:** it has a faint window grid.
+- **Before and after:** `docs/screenshots/estates/city-night-before.png` and `city-night-fixed.png`.
+
+**Cost** (triangles, from the earlier comparison):
+
+| View | Before the estates | With estates | Now |
+|---|---|---|---|
+| Street | 1.50M | 1.86M | 1.71M |
+| City aerial | 1.64M | 1.85M | 1.91M |
+
+The city-aerial number now includes the finer terrain.
+
+**Tests:** the estate test now also covers:
+- road ends meeting both estates, with no road on the Residences grounds or over the airfield;
+- the inner terrain area containing the estates, within the triangle budget;
+- every mover staying inside its estate;
+- each place's drop-off being open ground;
+- futuristic towns.

@@ -925,3 +925,41 @@ describe('getting about', () => {
     expect(solid).toBe(false);
   });
 });
+
+describe('what people wear', () => {
+  it('dresses by role and place: suits downtown, everyday clothes in the souk, uniforms at work', async () => {
+    const { wear, roleFrom, MIXES, roleForWork } = await import('../src/explorer/wardrobe');
+    const { GARB } = await import('../src/explorer/humanoid');
+    let seed = 1;
+    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const share = (mix: Record<string, number>, test: (g: number) => boolean) => {
+      let n = 0;
+      for (let i = 0; i < 2000; i++) if (test(wear(roleFrom(mix, r), r).garb ?? 0)) n++;
+      return n / 2000;
+    };
+    const suited = (g: number) => (g & GARB.jacket) > 0 && (g & GARB.shirtV) > 0;
+    expect(share(MIXES.downtown, suited)).toBeGreaterThan(0.55);
+    expect(share(MIXES.souk, suited)).toBeLessThan(0.12);
+    // suits vary, but within a handful of cloths: their colours cluster
+    const cloths = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      const o = wear('business', r);
+      expect((o.garb! & GARB.jacket) > 0).toBe(true);
+      cloths.add([o.jacket!.r, o.jacket!.g, o.jacket!.b].map((v) => Math.round(v * 8)).join());
+    }
+    expect(cloths.size).toBeGreaterThan(3);
+    expect(cloths.size).toBeLessThan(14);
+    // uniforms
+    const fine = wear('waiterFine', r).garb!;
+    expect(fine & GARB.bowtie).toBeTruthy();
+    expect(fine & GARB.apron).toBeTruthy();
+    expect(fine & GARB.vest).toBeTruthy();
+    expect(wear('chef', r).garb! & GARB.chefHat).toBeTruthy();
+    expect(wear('doorman', r).garb! & GARB.trim).toBeTruthy();
+    expect(wear('worker', r).garb! & GARB.vest).toBeTruthy();
+    // work clothes by occupation and place
+    expect(roleForWork('official', 'downtown')).toBe('business');
+    expect(roleForWork('miner', 'downtown')).toBe('worker');
+    expect(roleForWork('artist', 'souk')).toBe('casual');
+  });
+});

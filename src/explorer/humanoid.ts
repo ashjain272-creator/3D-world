@@ -8,7 +8,14 @@ import { env } from './env';
  * geometry can be dressed per person, and a limb id so the vertex shader can
  * swing arms and legs in a walk cycle.
  */
-export const PART = { shirt: 0, pants: 1, skin: 2, hair: 3, shoes: 4 } as const;
+export const PART = { shirt: 0, pants: 1, skin: 2, hair: 3, shoes: 4, jacket: 5, shirtV: 6, tie: 7, bowtie: 8, vest: 9, apron: 10, chefHat: 11, cap: 12, skirt: 13, trim: 14, forearm: 15 } as const;
+
+/**
+ * Garments worn over the body, each shown or hidden per person by a bit in the outfit's mask (bit
+ * = part - 5): a tailored jacket, the shirt's V between the lapels, a tie, a bow tie, a waistcoat
+ * or work vest, an apron, a chef's toque, a cap, a skirt, and gold trim (buttons and epaulettes).
+ */
+export const GARB = { jacket: 1, shirtV: 2, tie: 4, bowtie: 8, vest: 16, apron: 32, chefHat: 64, cap: 128, skirt: 256, trim: 512 } as const;
 export const LIMB = { none: 0, legL: 1, legR: 2, armL: 3, armR: 4, longHair: 5 } as const;
 
 function tag(g: THREE.BufferGeometry, part: number, limb: number): THREE.BufferGeometry {
@@ -37,7 +44,7 @@ export function humanoidGeometry(low = false): THREE.BufferGeometry {
     parts.push(tag(new THREE.BoxGeometry(0.12, 0.09, 0.26).translate(side * 0.105, 0.045, 0.04), PART.shoes, leg));
     // arm: sleeve from the shoulder, forearm, and a hand
     parts.push(tag(new THREE.CylinderGeometry(0.058, 0.05, 0.3, seg).translate(side * 0.245, 1.32, 0), PART.shirt, arm));
-    parts.push(tag(new THREE.CylinderGeometry(0.046, 0.04, 0.27, seg).translate(side * 0.252, 1.04, 0.01), PART.skin, arm));
+    parts.push(tag(new THREE.CylinderGeometry(0.046, 0.04, 0.27, seg).translate(side * 0.252, 1.04, 0.01), PART.forearm, arm));
     parts.push(tag(new THREE.SphereGeometry(0.048, seg, 4).scale(0.8, 1.1, 0.6).translate(side * 0.255, 0.88, 0.015), PART.skin, arm));
   }
   // hips and torso (tapered, slightly flattened front to back), shoulders, neck
@@ -50,6 +57,34 @@ export function humanoidGeometry(low = false): THREE.BufferGeometry {
   parts.push(tag(new THREE.ConeGeometry(0.018, 0.045, 4).rotateX(Math.PI / 2).translate(0, 1.75, 0.12), PART.skin, LIMB.none));
   parts.push(tag(new THREE.SphereGeometry(0.122, seg + 2, 5, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(0.95, 1.05, 1.05).translate(0, 1.775, -0.012), PART.hair, LIMB.none));
   parts.push(tag(new THREE.BoxGeometry(0.2, 0.26, 0.05).translate(0, 1.64, -0.1), PART.hair, LIMB.longHair));
+  // ── garments (hidden unless the outfit's mask shows them)
+  // tailored jacket: a shell over the torso and shoulders, with a skirt of cloth over the hips
+  parts.push(tag(new THREE.CylinderGeometry(0.214, 0.18, 0.54, seg).scale(1, 1, 0.66).translate(0, 1.26, 0), PART.jacket, LIMB.none));
+  parts.push(tag(new THREE.SphereGeometry(0.212, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.07, 0.36, 0.67).translate(0, 1.52, 0), PART.jacket, LIMB.none));
+  parts.push(tag(new THREE.CylinderGeometry(0.198, 0.206, 0.27, seg).scale(1, 1, 0.68).translate(0, 0.97, 0), PART.jacket, LIMB.none));
+  // the shirt showing in the V between the lapels
+  parts.push(tag(new THREE.ConeGeometry(0.078, 0.25, 3).rotateX(Math.PI).scale(1, 1, 0.12).translate(0, 1.415, 0.142), PART.shirtV, LIMB.none));
+  // a tie, knot and blade
+  parts.push(tag(new THREE.BoxGeometry(0.042, 0.2, 0.012).translate(0, 1.4, 0.151), PART.tie, LIMB.none));
+  parts.push(tag(new THREE.BoxGeometry(0.05, 0.04, 0.02).translate(0, 1.515, 0.149), PART.tie, LIMB.none));
+  // a bow tie at the collar
+  parts.push(tag(new THREE.BoxGeometry(0.11, 0.036, 0.02).translate(0, 1.535, 0.134), PART.bowtie, LIMB.none));
+  // a waistcoat (waiters) or work vest: a close shell over the torso, sleeves left bare
+  parts.push(tag(new THREE.CylinderGeometry(0.207, 0.172, 0.46, seg).scale(1, 1, 0.645).translate(0, 1.25, 0), PART.vest, LIMB.none));
+  // a long apron from the waist
+  parts.push(tag(new THREE.BoxGeometry(0.34, 0.6, 0.016).translate(0, 0.67, 0.128), PART.apron, LIMB.none));
+  parts.push(tag(new THREE.BoxGeometry(0.36, 0.035, 0.22).translate(0, 0.985, 0), PART.apron, LIMB.none));
+  // a chef's toque
+  parts.push(tag(new THREE.CylinderGeometry(0.108, 0.1, 0.2, seg).translate(0, 1.95, 0), PART.chefHat, LIMB.none));
+  parts.push(tag(new THREE.SphereGeometry(0.125, seg, 4).scale(1, 0.6, 1).translate(0, 2.06, 0), PART.chefHat, LIMB.none));
+  // a cap with a brim
+  parts.push(tag(new THREE.SphereGeometry(0.128, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.62, 1.02).translate(0, 1.82, -0.005), PART.cap, LIMB.none));
+  parts.push(tag(new THREE.BoxGeometry(0.18, 0.016, 0.12).translate(0, 1.825, 0.12), PART.cap, LIMB.none));
+  // a skirt to the knee
+  parts.push(tag(new THREE.CylinderGeometry(0.19, 0.25, 0.44, seg).scale(1, 1, 0.74).translate(0, 0.74, 0), PART.skirt, LIMB.none));
+  // gold trim: epaulettes and a row of buttons
+  for (const sd of [-1, 1]) parts.push(tag(new THREE.BoxGeometry(0.1, 0.022, 0.085).translate(sd * 0.2, 1.555, 0), PART.trim, LIMB.none));
+  for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) parts.push(tag(new THREE.BoxGeometry(0.022, 0.022, 0.01).translate(sd * 0.045, 1.18 + k * 0.08, 0.147), PART.trim, LIMB.none));
   const g = mergeGeometries(parts);
   g.computeVertexNormals();
   g.computeBoundingSphere();
@@ -68,7 +103,14 @@ uniform float uTime;
   attribute vec3 iSkin;
   attribute vec4 iHair;
   attribute vec2 iWalk;
+  attribute vec3 iJacket;
+  attribute vec3 iAccent;
+  // (the garment mask rides in iHair.w with the long-hair flag: w = longHair + 2 * mask, so the
+  // figure stays within the 16 vertex attributes WebGL guarantees)
 #else
+  uniform vec3 uJacket;
+  uniform vec3 uAccent;
+  uniform float uGarb;
   uniform vec3 uShirt;
   uniform vec3 uPants;
   uniform vec3 uSkin;
@@ -77,15 +119,20 @@ uniform float uTime;
 #endif
 varying vec3 vPartCol;
 varying float vPart;
+varying float vGarbShown;
 `;
 
 const VERT_POSE = /* glsl */ `
 #include <beginnormal_vertex>
 #ifdef USE_INSTANCING
   vec3 shirtC = iShirt; vec3 pantsC = iPants; vec3 skinC = iSkin; vec4 hairC = iHair; vec2 walk = iWalk;
+  vec3 jacketC = iJacket; vec3 accentC = iAccent; float garb = floor(hairC.w / 2.0); hairC.w = mod(hairC.w, 2.0);
 #else
   vec3 shirtC = uShirt; vec3 pantsC = uPants; vec3 skinC = uSkin; vec4 hairC = uHair; vec2 walk = uWalk;
+  vec3 jacketC = uJacket; vec3 accentC = uAccent; float garb = uGarb;
 #endif
+// whether a garment (part 5 and up) is worn: its bit in the mask
+float hasJacket = mod(floor(garb), 2.0);
 // walk.x: phase offset, walk.y: stride cadence (0 standing)
 float hPh = uTime * walk.y + walk.x;
 float hAmp = clamp(walk.y / 7.0, 0.0, 1.0);
@@ -103,7 +150,15 @@ hAng += (1.0 - hAmp) * sin(uTime * 1.3 + walk.x) * 0.03 * step(2.5, aLimb) * ste
   objectNormal = vec3(objectNormal.x, c * objectNormal.y - s * objectNormal.z, s * objectNormal.y + c * objectNormal.z);
 }
 vPart = aPart;
-vPartCol = aPart < 0.5 ? shirtC : aPart < 1.5 ? pantsC : aPart < 2.5 ? skinC : aPart < 3.5 ? hairC.rgb : vec3(0.12, 0.1, 0.09);
+// sleeves take the jacket's colour when a jacket is worn
+vec3 sleeveC = (aLimb > 2.5 && aLimb < 4.5 && hasJacket > 0.5) ? jacketC : shirtC;
+// a jacket's sleeves run to the wrist: the forearm (its own part, 15) takes the jacket's colour
+bool jacketArm = hasJacket > 0.5 && aPart > 14.5;
+vPartCol = jacketArm ? jacketC : aPart < 0.5 ? sleeveC : aPart < 1.5 ? pantsC : aPart < 2.5 ? skinC : aPart < 3.5 ? hairC.rgb : aPart < 4.5 ? vec3(0.12, 0.1, 0.09)
+  : aPart < 5.5 ? jacketC : aPart < 6.5 ? shirtC : aPart < 7.5 ? accentC : aPart < 8.5 ? vec3(0.04, 0.04, 0.05)
+  : aPart < 9.5 ? jacketC : aPart < 10.5 ? accentC : aPart < 11.5 ? vec3(0.95, 0.95, 0.93) : aPart < 12.5 ? accentC
+  : aPart < 13.5 ? jacketC : aPart < 14.5 ? vec3(0.85, 0.65, 0.25) : skinC;
+vGarbShown = (aPart < 4.5 || aPart > 14.5) ? 1.0 : mod(floor(garb / exp2(aPart - 5.0)), 2.0);
 `;
 
 const VERT_MOVE = /* glsl */ `
@@ -114,6 +169,8 @@ const VERT_MOVE = /* glsl */ `
   transformed = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z) + vec3(0.0, hPivot, 0.0);
   // short hair: the long fall at the back folds away inside the head
   if (aLimb > 4.5 && hairC.w < 0.5) transformed = vec3(0.0, 1.72, -0.02);
+  // garments not worn fold away inside the body; hats and caps hide the hair's crown
+  if (vGarbShown < 0.5) transformed = vec3(0.0, 1.2, 0.0);
   // a soft bob with each step
   transformed.y += abs(sin(hPh)) * 0.035 * hAmp;
 }
@@ -128,7 +185,7 @@ function dress(m: THREE.MeshStandardMaterial, uniforms?: Record<string, THREE.IU
       .replace('#include <beginnormal_vertex>', VERT_POSE)
       .replace('#include <begin_vertex>', VERT_MOVE);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPartCol;\nvarying float vPart;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPartCol;\nvarying float vPart;\nvarying float vGarbShown;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -138,7 +195,13 @@ function dress(m: THREE.MeshStandardMaterial, uniforms?: Record<string, THREE.IU
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // cloth reads matte, skin and hair a touch glossier
-        roughnessFactor = vPart > 1.5 && vPart < 3.5 ? 0.55 : 0.85;`,
+        roughnessFactor = (vPart > 1.5 && vPart < 3.5) || vPart > 14.5 ? 0.55 : vPart > 13.5 ? 0.3 : vPart > 6.5 && vPart < 8.5 ? 0.45 : 0.85;`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        // gold trim shines
+        metalnessFactor = vPart > 13.5 && vPart < 14.5 ? 0.8 : metalnessFactor;`,
       );
   };
 }
@@ -156,6 +219,10 @@ export interface Outfit {
   skin: THREE.Color;
   hair: THREE.Color;
   longHair: boolean;
+  /** Garments worn (GARB bits), the jacket/vest colour and the accent (tie, apron, cap). */
+  garb?: number;
+  jacket?: THREE.Color;
+  accent?: THREE.Color;
 }
 
 /** Material for one figure; returns setters for its walk cadence. */
@@ -168,6 +235,9 @@ export function humanoidMaterial(o: Outfit): { material: THREE.MeshStandardMater
     uSkin: { value: o.skin },
     uHair: { value: new THREE.Vector4(o.hair.r, o.hair.g, o.hair.b, o.longHair ? 1 : 0) },
     uWalk: { value: walk },
+    uJacket: { value: o.jacket ?? new THREE.Color('#222') },
+    uAccent: { value: o.accent ?? new THREE.Color('#800') },
+    uGarb: { value: o.garb ?? 0 },
   });
   return { material: m, walk };
 }

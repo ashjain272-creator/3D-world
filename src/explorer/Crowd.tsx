@@ -7,7 +7,8 @@ import type { Planet } from '../sim/types';
 import { getWorld } from '../state/store';
 import { routeBetween, type Layout } from './layout';
 import type { TerrainData } from './terrain';
-import { HAIR_COLORS, PANTS_COLORS, SKIN_TONES, humanoidGeometry, humanoidInstancedMaterial } from './humanoid';
+import { humanoidGeometry, humanoidInstancedMaterial } from './humanoid';
+import { MIXES, roleFrom, wear } from './wardrobe';
 
 /**
  * Ambient crowd: anonymous, procedurally varied residents that stand in for
@@ -54,6 +55,10 @@ interface Agent {
   pause: number;
   face: number;
   build: number;
+  /** Home ground: people dress for their part of town and mostly stay in it. */
+  hx: number;
+  hz: number;
+  district: string;
 }
 
 const CELL = 4;
@@ -70,6 +75,8 @@ export function Crowd({ layout, t, population, quality, planetId }: { layout: La
     g.setAttribute('iPants', new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3));
     g.setAttribute('iSkin', new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3));
     g.setAttribute('iHair', new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4));
+    g.setAttribute('iJacket', new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3));
+    g.setAttribute('iAccent', new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3));
     const walk = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
     walk.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iWalk', walk);
@@ -85,9 +92,25 @@ export function Crowd({ layout, t, population, quality, planetId }: { layout: La
   }, [layout]);
   const agents = useMemo<Agent[]>(() => {
     const rng = new Rng(Math.round(layout.radius * 13) + count);
+    // the district of the nearest building to a point
+    const districtAt = (x: number, z: number) => {
+      let best = Infinity;
+      let d = layout.style === 'futuristic' ? 'mixed' : 'plain';
+      for (const b of layout.buildings) {
+        const dd = (b.x - x) ** 2 + (b.z - z) ** 2;
+        if (dd < best) {
+          best = dd;
+          d = b.district ?? d;
+        }
+      }
+      return layout.style === 'futuristic' ? d : 'plain';
+    };
     return Array.from({ length: count }, (_, i) => {
       const n = layout.graph.nodes[Math.floor(rng.next() * layout.graph.nodes.length)] ?? [0, 0];
       return {
+        hx: n[0],
+        hz: n[1],
+        district: districtAt(n[0], n[1]),
         x: n[0] + rng.range(-3, 3),
         z: n[1] + rng.range(-3, 3),
         ox: 0,
@@ -113,20 +136,23 @@ export function Crowd({ layout, t, population, quality, planetId }: { layout: La
     const skin = geo.getAttribute('iSkin') as THREE.InstancedBufferAttribute;
     const hair = geo.getAttribute('iHair') as THREE.InstancedBufferAttribute;
     const walk = geo.getAttribute('iWalk') as THREE.InstancedBufferAttribute;
-    agents.forEach((_, i) => {
-      // clothing: muted palette with occasional bright accents
-      const accent = rng.chance(0.18);
-      c.setHSL(rng.range(0, 1), accent ? rng.range(0.45, 0.75) : rng.range(0.08, 0.32), accent ? rng.range(0.42, 0.6) : rng.range(0.2, 0.62));
-      shirt.setXYZ(i, c.r, c.g, c.b);
-      c.set(rng.pick(PANTS_COLORS)).offsetHSL(0, 0, rng.range(-0.05, 0.05));
-      pants.setXYZ(i, c.r, c.g, c.b);
-      c.set(rng.pick(SKIN_TONES));
-      skin.setXYZ(i, c.r, c.g, c.b);
-      c.set(rng.pick(HAIR_COLORS));
-      hair.setXYZW(i, c.r, c.g, c.b, rng.chance(0.42) ? 1 : 0);
+    const jacket = geo.getAttribute('iJacket') as THREE.InstancedBufferAttribute;
+    const accentA = geo.getAttribute('iAccent') as THREE.InstancedBufferAttribute;
+    const r = () => rng.next();
+    agents.forEach((a, i) => {
+      // clothes for their part of town: suits downtown, smart in the villas, everyday in the souk
+      const o = wear(roleFrom(MIXES[a.district] ?? MIXES.mixed, r), r);
+      shirt.setXYZ(i, o.shirt.r, o.shirt.g, o.shirt.b);
+      pants.setXYZ(i, o.pants.r, o.pants.g, o.pants.b);
+      skin.setXYZ(i, o.skin.r, o.skin.g, o.skin.b);
+      hair.setXYZW(i, o.hair.r, o.hair.g, o.hair.b, (o.longHair ? 1 : 0) + 2 * (o.garb ?? 0));
+      const j = o.jacket ?? c.set('#222');
+      jacket.setXYZ(i, j.r, j.g, j.b);
+      const ac = o.accent ?? c.set('#800');
+      accentA.setXYZ(i, ac.r, ac.g, ac.b);
       walk.setXY(i, rng.range(0, 6.28), 0);
     });
-    for (const a of [shirt, pants, skin, hair, walk]) a.needsUpdate = true;
+    for (const a of [shirt, pants, skin, hair, walk, jacket, accentA]) a.needsUpdate = true;
   }, [agents, count, geo]);
 
   const m = useMemo(() => new THREE.Matrix4(), []);
@@ -171,7 +197,9 @@ export function Crowd({ layout, t, population, quality, planetId }: { layout: La
       if (!a.path.length) {
         // during working hours markets and plazas draw a bigger share of walkers
         const toHotspot = hotspots.length > 0 && rng.chance(working ? 0.45 : 0.15);
-        const target: [number, number] = toHotspot ? hotspots[Math.floor(rng.next() * hotspots.length)] : layout.graph.nodes[Math.floor(rng.next() * layout.graph.nodes.length)];
+        // walks stay mostly within a couple of hundred metres of home (people dress for where they live and work)
+        let target: [number, number] = toHotspot ? hotspots[Math.floor(rng.next() * hotspots.length)] : layout.graph.nodes[Math.floor(rng.next() * layout.graph.nodes.length)];
+        for (let k = 0; k < 8 && Math.hypot(target[0] - a.hx, target[1] - a.hz) > 220; k++) target = layout.graph.nodes[Math.floor(rng.next() * layout.graph.nodes.length)];
         a.path = routeBetween(layout.graph, [a.x, a.z], [target[0] + rng.range(-6, 6), target[1] + rng.range(-6, 6)]).slice(0, 10);
         a.pause = toHotspot ? rng.range(2, 8) : 0;
       }

@@ -10,13 +10,28 @@ import type { ActivityType } from '../sim/types';
 import { npcPositions, playerState, useExplorer } from './explorerStore';
 import { lineOfSight, routeBetween, type Layout } from './layout';
 import { humanoidGeometry, humanoidMaterial, outfitFor } from './humanoid';
+import { roleForWork, wear } from './wardrobe';
 
 /** One dressed figure material per simulated person: shirt in their occupation colour, everything else from their id. */
 const figureCache = new Map<string, ReturnType<typeof humanoidMaterial>>();
-function figureFor(id: string, color: string): ReturnType<typeof humanoidMaterial> {
+/**
+ * A resident's figure, dressed for their work: suits for officials and merchants downtown, smart
+ * clothes for professionals, work clothes for engineers in the field and labourers; everyone else
+ * in everyday clothes in their occupation's colour (which the minimap dots also use).
+ */
+function figureFor(id: string, color: string, occupation = '', district?: string): ReturnType<typeof humanoidMaterial> {
   let f = figureCache.get(id);
   if (!f) {
-    f = humanoidMaterial(outfitFor(hashString(id), color));
+    const role = roleForWork(occupation, district);
+    let seed = hashString(id) >>> 0;
+    const r = () => {
+      seed = (seed + 0x6d2b79f5) >>> 0;
+      let t = seed;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    f = humanoidMaterial(role === 'casual' ? outfitFor(hashString(id), color) : wear(role, r));
     f.walk.x = (hashString(id) % 628) / 100;
     figureCache.set(id, f);
   }
@@ -275,6 +290,8 @@ export function Inhabitants({ settlementId, layout, t, onPick, spots = [], floor
         const c = world.characters[id];
         if (!c) return null;
         const color = OCC_COLORS[c.occupation];
+        const work = layout.works.length ? layout.buildings[layout.works[c.workSlot % layout.works.length]] : undefined;
+        const district = work?.district ?? (layout.style === 'futuristic' ? 'mixed' : 'plain');
         return (
           <group
             key={id}
@@ -287,7 +304,7 @@ export function Inhabitants({ settlementId, layout, t, onPick, spots = [], floor
               onPick(id);
             }}
           >
-            <mesh geometry={humanoidGeometry()} castShadow material={figureFor(id, color).material} scale={1.04} />
+            <mesh geometry={humanoidGeometry()} castShadow material={figureFor(id, color, c.occupation, district).material} scale={1.04} />
             {/* simulated individuals are marked so they read apart from the ambient crowd */}
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.05, 0]} geometry={ringGeo} material={ringMat} />
             {world.player.followedCharacterId === id && (

@@ -29,7 +29,7 @@ export interface MMover {
   pieces: MPiece[];
   pose: (t: number) => MPose;
   /** A walker: drawn as a dressed figure in the game, clothed for this kind of place. */
-  human?: { mix: string; seed: number };
+  human?: { mix: string; seed: number; role?: string };
   /** A car: drawn as a detailed model in the game, the kind picked for this kind of area. */
   car?: { area: string; seed: number };
 }
@@ -118,7 +118,7 @@ function walkerPieces(r: () => number): MPiece[] {
 }
 
 /** Walk back and forth along a line at walking pace, turning at each end. */
-function stroll(pts: P2[], y: number, speed: number, phase: number): (t: number) => MPose {
+export function stroll(pts: P2[], y: number, speed: number, phase: number): (t: number) => MPose {
   const dist = [0];
   for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const L = dist[dist.length - 1];

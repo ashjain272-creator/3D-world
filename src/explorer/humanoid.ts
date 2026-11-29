@@ -145,6 +145,14 @@ else if (aLimb > 2.5 && aLimb < 3.5) { hAng = -hSw * 0.85; hPivot = 1.46; }
 else if (aLimb > 3.5 && aLimb < 4.5) { hAng = hSw * 0.85; hPivot = 1.46; }
 // idle people breathe and sway a little
 hAng += (1.0 - hAmp) * sin(uTime * 1.3 + walk.x) * 0.03 * step(2.5, aLimb) * step(aLimb, 4.5);
+// seated (cadence below zero): thighs forward, forearms on the table, now and then a bite or a
+// sip with the right hand; the whole figure drops so the hips rest on a 0.45 m seat
+float hSeat = step(walk.y, -0.5);
+if (hSeat > 0.5) {
+  if (aLimb > 0.5 && aLimb < 2.5) hAng = -1.5708;
+  else if (aLimb > 2.5 && aLimb < 3.5) hAng = -1.0;
+  else if (aLimb > 3.5 && aLimb < 4.5) hAng = -1.0 - max(0.0, sin(uTime * 0.9 + walk.x * 3.0)) * 0.45;
+}
 {
   float c = cos(hAng), s = sin(hAng);
   objectNormal = vec3(objectNormal.x, c * objectNormal.y - s * objectNormal.z, s * objectNormal.y + c * objectNormal.z);
@@ -167,6 +175,7 @@ const VERT_MOVE = /* glsl */ `
   float c = cos(hAng), s = sin(hAng);
   vec3 q = transformed - vec3(0.0, hPivot, 0.0);
   transformed = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z) + vec3(0.0, hPivot, 0.0);
+  transformed.y -= hSeat * 0.5;
   // short hair: the long fall at the back folds away inside the head
   if (aLimb > 4.5 && hairC.w < 0.5) transformed = vec3(0.0, 1.72, -0.02);
   // garments not worn fold away inside the body; hats and caps hide the hair's crown

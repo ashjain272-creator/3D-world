@@ -10,7 +10,7 @@ import { type Estates, estatePlaces } from './modelEstates';
 import { playerCommands, playerState } from './explorerStore';
 import { humanoidGeometry, humanoidInstancedMaterial, type Outfit } from './humanoid';
 import { MIXES, type Role, roleFrom, wear } from './wardrobe';
-import { CarFleet, type CarKind, carMaterial, paintFor, pickCar, seeded, sharedCarGeometry } from './carModels';
+import { CarFleet, type CarKind, carGlassMaterial, carMaterial, paintFor, pickCar, seeded, sharedCarGeometry } from './carModels';
 
 /** Simpler stand-ins for round pieces seen from a distance (a tree's canopy, a dome, a column). */
 const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
@@ -221,15 +221,18 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     const material = humanoidInstancedMaterial();
     const out: { standing: THREE.InstancedMesh | null; walking: { mesh: THREE.InstancedMesh; refs: { estate: number; mover: number }[] } | null; material: THREE.Material } = { standing: null, walking: null, material };
     // standing people
-    const stand: { m: THREE.Matrix4; o: Outfit }[] = [];
+    const stand: { m: THREE.Matrix4; o: Outfit; sit?: boolean }[] = [];
     for (const e of data.estates)
       for (const h of e.kit.humans ?? []) {
         const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + h.x, y0 + h.y, e.site.z + h.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.yaw), new THREE.Vector3(1, 1, 1));
-        stand.push({ m, o: outfit(h.mix, h.seed, h.role) });
+        stand.push({ m, o: outfit(h.mix, h.seed, h.role), sit: h.sit });
       }
     if (stand.length) {
       const g = humanoidGeometry(true).clone();
       dress(g, stand.map((p) => p.o));
+      // the seated (diners, clients): a cadence below zero sits the figure down
+      const walk = g.getAttribute('iWalk') as THREE.InstancedBufferAttribute;
+      stand.forEach((p, i) => p.sit && walk.setY(i, -1));
       const mesh = new THREE.InstancedMesh(g, material, stand.length);
       stand.forEach((p, i) => mesh.setMatrixAt(i, p.m));
       mesh.instanceMatrix.needsUpdate = true;
@@ -245,7 +248,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       e.movers.forEach((mv, mi) => {
         if (!mv.human) return;
         refs.push({ estate: ei, mover: mi });
-        wout.push(outfit(mv.human.mix, mv.human.seed));
+        wout.push(outfit(mv.human.mix, mv.human.seed, mv.human.role));
       }),
     );
     if (refs.length) {
@@ -274,28 +277,43 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
   // park lined with executive cars and the odd supercar; see carModels): parked ones in tiles
   // like the other pieces, moving ones in a fleet refilled every frame
   const carMat = useMemo(() => carMaterial(), []);
+  const showGlass = useMemo(() => carGlassMaterial(), []);
+  useEffect(() => () => showGlass.dispose(), [showGlass]);
   const parked = useMemo(() => {
-    const byKind = new Map<CarKind, LodItem[]>();
+    const byKind = new Map<string, LodItem[]>();
     for (const e of data.estates)
       for (const c of e.kit.cars ?? []) {
         const r = seeded(c.seed);
-        const kind = pickCar(c.area, r);
+        const kind = (c.kind as CarKind | undefined) ?? pickCar(c.area, r);
         // kit cars face +x at yaw 0, the models +z: a quarter turn
         const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + c.x, y0 + c.y, e.site.z + c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw + Math.PI / 2), new THREE.Vector3(1, 1, 1));
-        const list = byKind.get(kind) ?? [];
-        list.push({ m, c: paintFor(kind, r), x: m.elements[12], z: m.elements[14] });
-        byKind.set(kind, list);
+        const key = `${kind}|${c.show ? 'show' : ''}`;
+        const list = byKind.get(key) ?? [];
+        list.push({ m, c: c.color ? new THREE.Color(c.color) : paintFor(kind, r), x: m.elements[12], z: m.elements[14] });
+        byKind.set(key, list);
       }
     const far = quality === 'low' ? 0.6 : 1;
-    return [...byKind.entries()].map(([kind, items]) => ({
-      key: `estate-cars-${kind}`,
-      items,
-      levels: [
-        { geometry: sharedCarGeometry(kind, 1).body, material: carMat, maxDist: (quality === 'high' ? 150 : 110) * far, castShadow: quality === 'high', receiveShadow: true, groundScale: 1 },
-        { geometry: sharedCarGeometry(kind, 0).body, material: carMat, maxDist: 420 * far, groundScale: 0.5 },
-      ] as LodLevel[],
-    }));
-  }, [data, y0, quality, carMat]);
+    const out: { key: string; items: LodItem[]; levels: LodLevel[] }[] = [];
+    for (const [key, items] of byKind) {
+      const [kind, show] = key.split('|') as [CarKind, string];
+      if (show) {
+        // cars on show: the full model with its interior, behind see-through glass
+        const g = sharedCarGeometry(kind, 1, true);
+        out.push({ key: `estate-show-${kind}`, items, levels: [{ geometry: g.body, material: carMat, maxDist: 240 * far, castShadow: quality === 'high', receiveShadow: true, groundScale: 0.8 }] });
+        if (g.glass) out.push({ key: `estate-show-glass-${kind}`, items: items.map(({ m, x, z }) => ({ m, x, z })), levels: [{ geometry: g.glass, material: showGlass, maxDist: 240 * far, groundScale: 0.8 }] });
+        continue;
+      }
+      out.push({
+        key: `estate-cars-${kind}`,
+        items,
+        levels: [
+          { geometry: sharedCarGeometry(kind, 1).body, material: carMat, maxDist: (quality === 'high' ? 150 : 110) * far, castShadow: quality === 'high', receiveShadow: true, groundScale: 1 },
+          { geometry: sharedCarGeometry(kind, 0).body, material: carMat, maxDist: 420 * far, groundScale: 0.5 },
+        ],
+      });
+    }
+    return out;
+  }, [data, y0, quality, carMat, showGlass]);
   const traffic = useMemo(() => {
     const refs: { estate: number; mover: number; kind: CarKind; c: THREE.Color }[] = [];
     const counts = new Map<CarKind, number>();
@@ -405,13 +423,27 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       {people.standing && <primitive object={people.standing} />}
       {people.walking && <primitive object={people.walking.mesh} />}
       {estatePlaces(data.estates.map((e) => e.site)).map((p) => (
-        <Html key={p.id} center position={[p.x, y0 + p.labelY, p.z]} style={{ pointerEvents: 'none' }} zIndexRange={[5, 0]}>
-          <div className="poi-label">
-            <i />
-            {p.name}
-          </div>
-        </Html>
+        <PlaceLabel key={p.id} x={p.x} y={y0 + p.labelY} z={p.z} name={p.name} reach={p.labelReach} />
       ))}
     </group>
+  );
+}
+
+/** A place's name over it; the small places (shops, restaurants) only once you are near. */
+function PlaceLabel({ x, y, z, name, reach }: { x: number; y: number; z: number; name: string; reach?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { camera } = useThree();
+  useFrame(() => {
+    if (!ref.current || !reach) return;
+    const show = Math.hypot(camera.position.x - x, camera.position.z - z) < reach;
+    ref.current.style.display = show ? '' : 'none';
+  });
+  return (
+    <Html center position={[x, y, z]} style={{ pointerEvents: 'none' }} zIndexRange={[5, 0]}>
+      <div ref={ref} className="poi-label" style={reach ? { display: 'none' } : undefined}>
+        <i />
+        {name}
+      </div>
+    </Html>
   );
 }

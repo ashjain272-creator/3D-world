@@ -1,6 +1,7 @@
 import { type Kit, rng } from './kit';
 import { type P2, edges, WHITE } from './buildings';
 import { person, tree } from './site';
+import { bistro, diner, fineDining, hotel, motorDealer, prestigeShowroom, usedCarLot } from './venues';
 
 /**
  * A Dubai-style downtown in the manner of a sales model: a supertall needle on a Y-shaped plan
@@ -92,6 +93,21 @@ export function buildDowntown(k: Kit, opts: { interiors?: boolean } = {}) {
   // ── old town: sand-coloured courtyard blocks in a street grid, south and west
   const empty: Rect[] = [];
   oldTown(k, keep, r, empty);
+  // in the game, places to eat and to buy a car on lots the street grid left empty (none of the
+  // rest moves: they use their own random numbers)
+  if (open) {
+    const lot = (x: number, z: number) => empty.some((e) => e.x === x && e.z === z);
+    const venues: [number, number, (k: Kit, x: number, z: number) => void][] = [
+      [507, -327, prestigeShowroom],
+      [631, -327, motorDealer],
+      [507, -389, usedCarLot],
+      [569, 107, fineDining],
+      [631, -17, hotel],
+      [321, -327, bistro],
+      [259, -389, diner],
+    ];
+    for (const [x, z, build] of venues) if (lot(x, z)) build(k, x, z);
+  }
   // ── roads: the ring boulevard, the highway with its elevated metro, streets
   ring(k, r);
   highway(k, r);

@@ -1240,3 +1240,84 @@ At full 4K, high quality, the same views ran at 30–47 fps. The cost is set mos
 New tests cover driving (speeding up, turning with speed, braking, reversing, stopping at a wall) and riding the metro (boarding, the train arriving, staying on the viaduct, alighting at another station on open ground).
 
 Screenshots: `docs/screenshots/round20/`.
+
+## Clothes by place and job, real cars, showrooms, restaurants and a hotel
+
+**What people wear** (`wardrobe.ts`, the humanoid's garments)
+- **Garments:** the figure now has a jacket (with long sleeves to the wrist), an open shirt collar, a tie, a bow tie, a waistcoat, an apron, a chef's toque, a cap, a skirt, and gold livery trim. Each is switched on per person, so one instanced draw dresses a whole crowd.
+- **Roles:** business (a suit, shirt and tie, or a skirt suit), smart (a blazer and chinos, or a polo), casual, worker (hi-vis and a cap), bistro waiter (all black with an apron), fine-dining waiter (white shirt, black waistcoat, bow tie, long white apron), chef (whites and toque), doorman (livery with gold trim and a cap), car salesperson (a dark suit and red tie).
+- **Variety without sameness:** suits come from seven cloths, five shirts and ten ties, each a shade off. Suits differ from one another but cluster into a handful of looks.
+- **By place:** the crowd's mix depends on its home district.
+  - Downtown is mostly suits (about two thirds of passers-by).
+  - The villas, the Residences and the mall are smart.
+  - The souk and the mixed band wear everyday and work clothes.
+  - Other cities wear everyday clothes.
+  - Named residents dress for their job and where they work. Estate walkers and standers are dressed figures too.
+- **Seated pose:** diners and clients sit, with thighs forward and forearms on the table, and now and then raise a fork or a glass.
+
+**Cars** (`carModels.ts`): fourteen kinds, from a hatchback to a supercar, plus a bus and a box truck.
+- **How each is built:** from its side profile. The body has rounded edges and wheel arches with dark liners, and narrows in plan towards the nose and tail. The glasshouse is pillars, a crowned roof and glass panels.
+- **Details:**
+  - head lamps in dark housings with a light strip, indicators, tail lamps (a full-width bar on the premium ones);
+  - grilles (chrome-barred on the limousines and the luxury SUV), lower intakes, side scoops on the supercar;
+  - bumpers (plastic or chrome-lipped), number plates, exhausts (one to four), mirrors on stalks, door seams and handles, side skirts;
+  - five- to ten-spoke rims with hub caps and brake callipers (red on the sporty ones).
+  - **Per kind:** a rear wing, roof rails, a taxi sign and side stripe, a pickup bed, a cargo box with a roller door, bus doors and a destination board.
+- **One material** colours the body from the instance (the paint) and every other part from its own finish. Lamps light up after dark. A whole fleet of one kind is one draw call, and a lighter model (about a third of the vertices) is drawn beyond 110–150 m.
+- **Where the money is:**
+  - Downtown kerbs carry executive saloons, electric saloons, taxis, limousines and luxury SUVs (a fifth or more top tier), and a supercar is about two in a hundred.
+  - The villas lean to SUVs and grand tourers.
+  - The mixed band has almost no top-tier cars.
+  - The old quarter has none: there it is hatchbacks, vans, pickups and lorries.
+- **Paint follows the tier:** whites, silvers and greys with the odd colour for everyday cars; black, pearl and champagne for the luxury tier; red, yellow, orange and lime for supercars.
+- **Where they appear:** all road traffic, the estates' traffic, kerbside cars, the mall's car park and the player's own car (a silver grand tourer).
+- **Traffic flow:** each lane flows at a steady speed, so cars never drive through one another. Lorries and buses keep to the slow lane.
+
+**Showrooms, restaurants and a hotel** (`venues.ts`): built on lots the Downtown estate's street grid left empty, in the game only. Nothing else moves, the demo is unchanged, and each is in Locations.
+- **Meridian Prestige (prestige showroom):**
+  - glass on three sides;
+  - supercars, a grand tourer, a limousine and a luxury SUV on lit turntables, each shown with its interior through clear glass;
+  - spotlights, sales desks with suited staff and seated clients, a leather lounge, a coffee bar with a barista, browsers walking round the cars;
+  - two cars on plinths and flags on the forecourt.
+- **Velo Motors (mainstream dealer):** a glass-fronted hall of everyday cars, salespeople at desks, a service reception with a roller door, and a forecourt of cars for sale under bunting.
+- **Used-car lot:** rows of tired everyday cars with price cards, bunting all round and a cabin office.
+- **Aurum (fine dining):**
+  - **Dining room:** a glass pavilion with a gold fascia, white-clothed round tables, velvet chairs, and plated courses (steak with jus, pasta, fish with lemon and asparagus, salad, chocolate cake, risotto). Tables have wine glasses, cutlery, candles and flowers, under chandeliers.
+  - **Bar and piano:** a bar with backlit bottles and stools, and a grand piano with its pianist.
+  - **Kitchen:** an open kitchen of ranges and a pass under heat lamps, with chefs at work.
+  - **Staff:** waiters in waistcoats and bow ties walk between the pass and the tables. A maître d' stands at the podium and a doorman under the canopy by a red carpet.
+  - **Terrace:** umbrella tables under a string of lights.
+- **Café Lune (bistro):** a terracotta front under a striped awning, pendant lamps, a chalkboard, and a counter of pastries with a coffee machine. Black-aproned waiters serve pizzas, burgers and fries, salads and coffee, at tables inside and on the pavement.
+- **Route 9 Diner (roadside):** chrome bands and a neon sign, a chequered floor, red booths with burgers and milkshakes, a counter with stools and a pie case, cooks at the hatch, and pickups and a lorry outside.
+- **The Grand Meridian (hotel):** a sixteen-storey tower over a double-height lobby.
+  - **Lobby:** a marble floor, columns, and a reception desk before a backlit wall with staff. A great chandelier hangs over a round ottoman, with armchairs round low tables, a lobby bar and lifts.
+  - **Entrance:** a porte-cochère with doormen, a bellhop's trolley of suitcases, and a limousine and a luxury SUV at the kerb.
+- Walls block movement and leave a doorway, and every room has a floor to stand on.
+
+**Tests:**
+- clothes by place and role;
+- every car kind built to its size with every part, plus the far model and the show interior;
+- where the expensive cars go, and how rare supercars are;
+- the area lookup;
+- walking in through each venue's door and standing on its floor;
+- staffing and furnishing by tier;
+- venue walkers not walking through furniture or walls.
+
+**Cost.** Counted against the commit before the cars (23ce491), same seed and same camera, high quality, headless:
+
+| View | Draw calls before → after | Triangles |
+|---|---|---|
+| Ring boulevard (traffic) | 352 → 368 | +8% |
+| Downtown estate from the air | 469 → 477 | +5% |
+| Prestige showroom inside | 425 → 466 | +12% |
+| Velo Motors forecourt | 237 → 272 | +13% |
+| Aurum dining room | 348 → 410 | +13% |
+| Hotel lobby | 295 → 340 | +15% |
+
+Each figure is per frame, shadow pass included.
+- **The cars:** one draw per kind and detail level, so traffic adds little.
+- **The venues:** they cost more, mostly through small furniture and food pieces, and only near them.
+- **Frame rates** were not re-measured on the Mac in this round.
+
+Screenshots: `docs/screenshots/round21/`.
+

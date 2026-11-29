@@ -306,6 +306,15 @@ describe('futuristic districts', () => {
         walk([[sx - 115 + 4 + 5, sz - 17 - 6], [sx - 115 + 4 + 5, sz - 4], [sx + 80, sz - 4]], 'souk');
         expect(free(dt2.x + sx - 115 + 4, sz + dt2.z - 17)).toBe(false);
         walk([[0, -60 + 32], [0, -60 + 14.2]], 'Needle lobby');
+        // in through the doors of the showrooms, the restaurants and the hotel
+        walk([[507, -302], [507, -315], [502, -317]], 'prestige showroom');
+        walk([[623, -302], [631, -311], [631, -332]], 'car dealer');
+        walk([[569, 132], [569, 121], [569, 116], [571.5, 116]], 'fine dining');
+        walk([[631, 7], [631, -9], [631, -19]], 'hotel lobby');
+        walk([[321, -312], [321, -323], [321, -329]], 'bistro');
+        walk([[259, -374], [259, -387], [259, -393]], 'diner');
+        // and each has its floor to stand on
+        for (const [vx, vz] of [[507, -327], [569, 107], [321, -330], [259, -395]]) expect(est.surface(dt2.x + vx, dt2.z + vz, 5)).toBeCloseTo(0.35, 2);
         expect(est.lifts.length).toBe(1);
         const lift = est.lifts[0];
         expect(lift.b.y - lift.a.y).toBeGreaterThan(300);
@@ -319,7 +328,8 @@ describe('futuristic districts', () => {
       // the estates' places set you down on open ground inside them, clear of the buildings
       const { estatePlaces } = await import('../src/explorer/modelEstates');
       const places = estatePlaces(sites);
-      expect(places.map((p) => p.name)).toEqual(town ? ['The Residences'] : ['The Residences', 'Downtown Lake', 'The Needle']);
+      expect(places.map((p) => p.name).slice(0, 3)).toEqual(town ? ['The Residences'] : ['The Residences', 'Downtown Lake', 'The Needle']);
+      if (!town) expect(places.map((p) => p.name)).toEqual(expect.arrayContaining(['Meridian Prestige', 'Velo Motors', 'Aurum', 'Café Lune', 'Route 9 Diner', 'The Grand Meridian']));
       const solid = (x: number, z: number) => [...est.colliders, ...l.colliders].some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw + 1 : Math.abs(c.x - x) < c.hw + 1 && Math.abs(c.z - z) < c.hd + 1));
       for (const p of places) {
         expect(solid(p.spawn.x, p.spawn.z), p.name).toBe(false);
@@ -1034,5 +1044,55 @@ describe('cars', () => {
       const other = Object.values(w.settlements).find((s) => generateLayout(s).style !== 'futuristic')!;
       expect(districtLookup(generateLayout(other))(0, 0)).toBe('plain');
     });
+  });
+});
+
+describe('restaurants, showrooms and the hotel', () => {
+  it('staffs and furnishes each by its tier', async () => {
+    const { Kit } = await import('../src/model/kit');
+    const { buildDowntown } = await import('../src/model/downtown');
+    const k = new Kit();
+    k.moving = new Kit();
+    k.humans = [];
+    k.cars = [];
+    k.walkers = [];
+    buildDowntown(k, { interiors: true });
+    const near = (x: number, z: number, vx: number, vz: number) => Math.abs(x - vx) < 26 && Math.abs(z - vz) < 26;
+    const people = (vx: number, vz: number) => [...k.humans!.filter((h) => near(h.x, h.z, vx, vz)), ...k.walkers!.filter((w) => near(w.path[0][0], w.path[0][1], vx, vz)).map((w) => ({ ...w, sit: false }))];
+    const roles = (vx: number, vz: number) => people(vx, vz).map((p) => p.role);
+    // fine dining: waiters in waistcoats and bow ties, chefs in the open kitchen, a doorman,
+    // seated diners in suits and smart clothes
+    const aurum = roles(569, 107);
+    expect(aurum.filter((r) => r === 'waiterFine').length).toBeGreaterThanOrEqual(6);
+    expect(aurum.filter((r) => r === 'chef').length).toBeGreaterThanOrEqual(4);
+    expect(aurum).toContain('doorman');
+    const seated = people(569, 107).filter((p) => p.sit);
+    expect(seated.length).toBeGreaterThan(25);
+    expect(seated.every((p) => p.role === 'business' || p.role === 'smart')).toBe(true);
+    expect(k.walkers!.filter((w) => w.role === 'waiterFine' && near(w.path[0][0], w.path[0][1], 569, 107)).length).toBeGreaterThanOrEqual(5);
+    // the bistro and the diner: black-aproned waiters, everyday clothes at the tables
+    for (const [vx, vz] of [[321, -327], [259, -389]]) {
+      const rs = roles(vx, vz);
+      expect(rs.filter((r) => r === 'waiter').length).toBeGreaterThanOrEqual(3);
+      expect(rs).not.toContain('waiterFine');
+      expect(people(vx, vz).filter((p) => p.sit).length).toBeGreaterThan(10);
+    }
+    // the hotel: doormen at the door, staff at reception
+    expect(roles(631, -17).filter((r) => r === 'doorman').length).toBeGreaterThanOrEqual(3);
+    // the showrooms: cars on show (with their interiors), salespeople in suits; supercars only
+    // at the prestige showroom, everyday cars at the dealer and the used lot
+    const shown = (vx: number, vz: number) => k.cars!.filter((c) => near(c.x, c.z, vx, vz));
+    const prestige = shown(507, -327);
+    expect(prestige.filter((c) => c.show).length).toBeGreaterThanOrEqual(5);
+    expect(prestige.map((c) => c.kind)).toContain('super');
+    expect(roles(507, -327).filter((r) => r === 'sales').length).toBeGreaterThanOrEqual(3);
+    const everyday = [...shown(631, -327), ...shown(507, -389)].map((c) => c.kind);
+    expect(everyday.length).toBeGreaterThan(25);
+    expect(everyday).not.toContain('super');
+    expect(everyday).not.toContain('luxSedan');
+    // the demo builds none of it
+    const demo = new Kit();
+    buildDowntown(demo);
+    expect(demo.count).toBeLessThan(k.count);
   });
 });

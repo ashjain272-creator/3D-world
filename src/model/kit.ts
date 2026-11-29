@@ -38,12 +38,14 @@ export class Kit {
    * In the game, people are drawn as dressed figures: `person()` then lists them here (with the
    * kind of place they are in, which decides what they wear) instead of adding model pegs.
    */
-  humans: { x: number; y: number; z: number; yaw: number; mix: string; role?: string; seed: number }[] | null = null;
+  humans: { x: number; y: number; z: number; yaw: number; mix: string; role?: string; seed: number; sit?: boolean }[] | null = null;
+  /** In the game: people walking a path back and forth (waiters between kitchen and tables, browsers in a showroom). */
+  walkers: { path: [number, number][]; y: number; mix: string; role?: string; seed: number; speed: number }[] | null = null;
   /**
    * In the game, cars are drawn as detailed models: `car()` then lists them here (front along +x
    * at yaw 0, the kind of area deciding which car) instead of adding model blocks.
    */
-  cars: { x: number; y: number; z: number; yaw: number; area: string; seed: number }[] | null = null;
+  cars: { x: number; y: number; z: number; yaw: number; area: string; seed: number; kind?: string; color?: string; show?: boolean }[] | null = null;
   /** The kind of place people being added are in (see wardrobe MIXES), e.g. 'mall', 'souk'. */
   mix = 'mixed';
   /**

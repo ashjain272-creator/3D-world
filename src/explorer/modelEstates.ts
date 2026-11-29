@@ -1,7 +1,7 @@
 import { Kit } from '../model/kit';
 import { buildSite } from '../model/site';
 import { buildDowntown } from '../model/downtown';
-import { type MMover, downtownMotion, residencesMotion } from '../model/motion';
+import { type MMover, downtownMotion, residencesMotion, stroll } from '../model/motion';
 import type { Collider, EstateSite } from './layout';
 
 /**
@@ -46,9 +46,13 @@ export function buildEstates(sites: EstateSite[], y0 = 0): Estates | null {
     kit.moving = new Kit();
     kit.humans = [];
     kit.cars = [];
+    kit.walkers = [];
     if (site.kind === 'residences') buildSite(kit, undefined, { compact: site.compact });
     else buildDowntown(kit, { interiors: true });
-    estates.push({ site, kit, movers: site.kind === 'residences' ? residencesMotion() : downtownMotion() });
+    const movers = site.kind === 'residences' ? residencesMotion() : downtownMotion();
+    // people walking set paths in the venues (waiters, browsers)
+    for (const w of kit.walkers) movers.push({ pieces: [], human: { mix: w.mix, seed: w.seed, role: w.role }, pose: stroll(w.path, w.y, w.speed, (w.seed % 1000) / 1000) });
+    estates.push({ site, kit, movers });
     for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z, top: c.top === undefined ? undefined : y0 + c.top });
     for (const d of kit.decks) decks.push({ ...d, x: d.x + site.x, z: d.z + site.z, y: y0 + d.y });
     for (const f of kit.floors) floors.push({ ...f, x: f.x + site.x, z: f.z + site.z, y: y0 + f.y });
@@ -84,9 +88,22 @@ export interface EstatePlace {
   z: number;
   /** Height of the label above the ground. */
   labelY: number;
+  /** Shown only within this distance (small places), else always. */
+  labelReach?: number;
   /** Where Locations sets you down, and which way you face. */
   spawn: { x: number; z: number; yaw: number };
 }
+
+/** The Downtown estate's restaurants, showrooms and hotel (estate coordinates; see venues.ts). */
+const VENUES: { id: string; name: string; sub: string; x: number; z: number; labelY: number; front: number; dx?: number }[] = [
+  { id: 'prestige', name: 'Meridian Prestige', sub: 'Supercar and limousine showroom', x: 507, z: -327, labelY: 12, front: 25 },
+  { id: 'dealer', name: 'Velo Motors', sub: 'Car dealer with a forecourt', x: 631, z: -327, labelY: 10, front: 25, dx: -8 },
+  { id: 'usedcars', name: 'Used cars', sub: 'Car lot', x: 507, z: -389, labelY: 7, front: 24 },
+  { id: 'aurum', name: 'Aurum', sub: 'Fine dining', x: 569, z: 107, labelY: 9, front: 25, dx: 0 },
+  { id: 'hotel', name: 'The Grand Meridian', sub: 'Hotel lobby', x: 631, z: -17, labelY: 66, front: 24 },
+  { id: 'bistro', name: 'Café Lune', sub: 'Neighbourhood bistro', x: 321, z: -327, labelY: 7, front: 15 },
+  { id: 'diner', name: 'Route 9 Diner', sub: 'Roadside diner', x: 259, z: -389, labelY: 8, front: 15 },
+];
 
 export function estatePlaces(sites: EstateSite[]): EstatePlace[] {
   const out: EstatePlace[] = [];
@@ -97,6 +114,9 @@ export function estatePlaces(sites: EstateSite[]): EstatePlace[] {
     } else {
       out.push({ id: 'estate-downtown', name: 'Downtown Lake', sub: 'Lake, fountain, mall and souk', x: e.x + 40, z: e.z + 110, labelY: 60, spawn: { x: e.x + 40, z: e.z + 189, yaw: Math.PI } });
       out.push({ id: 'estate-needle', name: 'The Needle', sub: 'Supertall in its park', x: e.x, z: e.z - 60, labelY: 700, spawn: { x: e.x, z: e.z - 165, yaw: 0 } });
+      // the places to eat and to buy a car (see venues.ts): set down on the pavement in front,
+      // facing the door (+z is the street side; yaw π faces -z)
+      for (const v of VENUES) out.push({ id: `estate-${v.id}`, name: v.name, sub: v.sub, x: e.x + v.x, z: e.z + v.z, labelY: v.labelY, labelReach: 90, spawn: { x: e.x + v.x + (v.dx ?? 0), z: e.z + v.z + v.front, yaw: Math.PI } });
     }
   }
   return out;

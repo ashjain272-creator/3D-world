@@ -330,6 +330,9 @@ const taperCyl = new THREE.CylinderGeometry(0.32, 0.5, 1, 12).translate(0, 0.5, 
 const hemi = new THREE.SphereGeometry(0.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 const ball = new THREE.SphereGeometry(0.5, 16, 12);
 const ico = new THREE.IcosahedronGeometry(0.5, 1);
+// street lights are thin and small: a few sides are enough (there are thousands of them)
+const poleCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 6).translate(0, 0.5, 0);
+const bulb = new THREE.SphereGeometry(0.5, 8, 6);
 const spireGeo = new THREE.ConeGeometry(0.5, 1, 10).translate(0, 0.5, 0);
 const roofGeo = (() => {
   // gable roof prism, base 1×1, height 1
@@ -695,10 +698,10 @@ export function City({ layout, t, quality, civColor }: { layout: Layout; t: Terr
       <Instanced items={groups.platforms} geometry={unitCyl} material={mats.plain} castShadow={shadows} />
       <Instanced items={groups.canopies} geometry={ico} material={mats.leaf} castShadow={shadows} />
       <Instanced items={groups.pods} geometry={ball} material={mats.dome} castShadow={shadows} />
-      <Instanced items={groups.lanterns} geometry={ball} material={mats.warm} />
+      <Instanced items={groups.lanterns} geometry={bulb} material={mats.warm} />
       {/* Street lights */}
-      <Instanced items={lamps.poles} geometry={unitCyl} material={mats.plain} />
-      <Instanced items={lamps.bulbs} geometry={ball} material={layout.style === 'futuristic' ? mats.glow : mats.warm} />
+      <Instanced items={lamps.poles} geometry={poleCyl} material={mats.plain} />
+      <Instanced items={lamps.bulbs} geometry={bulb} material={layout.style === 'futuristic' ? mats.glow : mats.warm} />
       {layout.landmarks.map((l) => (
         <LandmarkModel key={l.id} l={l} y={t.height(l.x, l.z)} style={layout.style} civColor={civColor} shadows={shadows} />
       ))}

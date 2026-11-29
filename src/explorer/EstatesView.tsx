@@ -83,8 +83,14 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     const out: { key: string; items: LodItem[]; levels: LodLevel[] }[] = [];
     // near: the demo's own shapes; far: simpler round shapes, small props dropped, window panes
     // painted onto the tower bodies (and the pane pieces themselves not drawn)
-    const levelsFor = (shape: keyof typeof GEOMETRY, mat: keyof typeof mats, size: 't' | 'b', s: { cast: boolean; receive: boolean }): LodLevel[] => {
-      const gs = size === 't' ? 0.85 : 0.5;
+    const levelsFor = (shape: keyof typeof GEOMETRY, mat: keyof typeof mats, size: 't' | 'b' | 's', s: { cast: boolean; receive: boolean }): LodLevel[] => {
+      const gs = size === 't' ? 0.85 : size === 's' ? 0.4 : 0.5;
+      // small pieces (fronds, frames, crenellations, lamps, dates): too small to see beyond a few
+      // hundred metres, so they stop there (lamps a little further: they sparkle after dark)
+      if (size === 's') {
+        const reach = Math.min(REACH[mat] ?? 380, mat === 'glow' ? 600 : 380);
+        return [{ geometry: GEOMETRY[shape], material: mats[mat], maxDist: reach * far, receiveShadow: s.receive && quality !== 'low', groundScale: gs }];
+      }
       const near = { geometry: GEOMETRY[shape], material: mats[mat], castShadow: s.cast && shadows, receiveShadow: s.receive && quality !== 'low', groundScale: gs };
       const reach = REACH[mat];
       if (reach) return [{ ...near, maxDist: reach * far, castShadow: false }];
@@ -101,15 +107,24 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         // pieces (windows, trees, people, cars) draw nearer
         const tall: LodItem[] = [];
         const low: LodItem[] = [];
+        const small: LodItem[] = [];
+        // window panes and tower bodies keep their own rules (painted far away), so only other
+        // pieces are sorted out as small
+        const sortSmall = g.mat !== 'window' && g.mat !== 'wall' && g.mat !== 'glass';
         for (const it of g.items) {
           const m = offset.clone().multiply(it.m);
           const top = m.elements[13] + Math.abs(m.elements[5]);
-          (top > y0 + 30 ? tall : low).push({ m, c: it.c, x: m.elements[12], z: m.elements[14] });
+          const e = m.elements;
+          const extent = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+          const item = { m, c: it.c, x: e[12], z: e[14] };
+          if (sortSmall && extent < 2.6 && top < y0 + 30) small.push(item);
+          else (top > y0 + 30 ? tall : low).push(item);
         }
         const s = modelShadows(g.mat);
         for (const [items, size] of [
           [tall, 't'],
           [low, 'b'],
+          [small, 's'],
         ] as const) {
           if (!items.length) continue;
           out.push({
@@ -137,9 +152,14 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         }
       });
       for (const g of byKey.values()) {
-        const mesh = new THREE.InstancedMesh(GEOMETRY[g.shape], mats[g.mat], g.refs.length);
+        // movers are small and many: low-poly heads and wheels
+        const mesh = new THREE.InstancedMesh(FAR[g.shape] ?? GEOMETRY[g.shape], mats[g.mat], g.refs.length);
         g.refs.forEach((r, i) => mesh.setColorAt(i, r.c));
-        mesh.frustumCulled = false;
+        // culled as a whole when the estate is out of view (the instances move, so the bounds are
+        // the estate's, not computed from the instances)
+        const ex = (e.site.rect.x1 - e.site.rect.x0) / 2;
+        const ez = (e.site.rect.z1 - e.site.rect.z0) / 2;
+        mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(e.site.x, y0 + 20, e.site.z), Math.hypot(ex, ez) + 40);
         mesh.castShadow = false;
         mesh.receiveShadow = quality !== 'low';
         mesh.name = `estate-movers-${e.site.kind}-${g.shape}-${g.mat}`;
@@ -147,7 +167,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       }
     });
     return out;
-  }, [data, mats, quality]);
+  }, [data, mats, quality, y0]);
   useEffect(() => () => moving.forEach((m) => m.mesh.dispose()), [moving]);
   const { camera, clock } = useThree();
   const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0) }), []);

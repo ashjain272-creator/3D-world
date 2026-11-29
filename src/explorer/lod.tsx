@@ -83,6 +83,7 @@ export function TiledInstances({ items, levels, tileSize = 120, name = 'instance
       for (const it of list) radius = Math.max(radius, Math.hypot(it.x - cx, it.z - cz));
       const meshes = levels.map((lv) => {
         const mesh = new THREE.InstancedMesh(lv.geometry, lv.material, list.length);
+        mesh.name = name;
         list.forEach((it, i) => {
           mesh.setMatrixAt(i, it.m);
           if (it.c) mesh.setColorAt(i, it.c);

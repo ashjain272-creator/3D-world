@@ -1161,3 +1161,82 @@ The city-aerial number now includes the finer terrain.
 - every mover staying inside its estate;
 - each place's drop-off being open ground;
 - futuristic towns.
+
+## Real frame rates, lighter frames, interiors, people, driving, other cities
+
+**Frame rates measured on real hardware** (Apple M4 Mac mini, Chrome on Metal, vsync off).
+
+At 1080p, medium quality (fps):
+
+| View | fps |
+|---|---|
+| Street | 157 |
+| City spine | 170 |
+| Downtown lake | 182 |
+| City from the air | 82 |
+| Palace courtyard | 191 |
+| Throne room | 196 |
+| Residences | 108 |
+| Downtown estate | 117 |
+| City from the air, night | 76 |
+
+At full 4K, high quality, the same views ran at 30–47 fps. The cost is set mostly by how many pixels are drawn.
+
+| Setting | 4K (3840×2160) | 1080p |
+|---|---|---|
+| High quality, street | 36 fps | 115 fps |
+| Medium quality, street | 48 fps | 157 fps |
+
+**What changed as a result**
+- **Adaptive resolution** (`AdaptiveResolution.tsx`): the canvas draws at most about 3.1M pixels however sharp the screen. The render scale steps down when frames fall below 50 fps and back up above 75.
+  - On a 4K Retina-style window at high quality, the street went from 36 to 70 fps, the palace hall from 44 to 87, and the Downtown estate from 37 to 65.
+- **The aerial view was CPU-bound, not GPU-bound**: about 0.8 ms of draw-call issue per render, with the shadow pass drawing everything twice. Changes:
+  - Shadows from high up are redrawn every third frame (every other at middle heights).
+  - Skyline sets draw from coarse tiles four times as wide from high above, so aerial draw calls fall from 1,070 to 590. The city's own buildings keep their detailed facades.
+  - Street lamps use low-poly bulbs and six-sided poles; estate movers are culled when out of view and low-poly.
+  - Triangles: street 1.71M → 1.50M (back to before the estates), city aerial 1.91M → 1.69M.
+- **macOS and Windows builds fixed**: `Districts.tsx` and `ModelEstates.tsx` clashed with `districts.ts` and `modelEstates.ts` on case-insensitive disks. They are renamed `DistrictsView.tsx` and `EstatesView.tsx`.
+
+**Walk into Downtown**
+- **Mall:**
+  - three doors under the glazed entrance halls, and a raised floor;
+  - shopfronts with lit signs on two levels;
+  - an upper gallery on columns with glass railings, and a lit coffered ceiling;
+  - a fountain court with palms in planters, benches, kiosks and escalators;
+  - shoppers.
+- **Souk:** every third arch is a doorway into a covered market street. Stalls stand under striped awnings, with carpets on the wall, spice sacks, lanterns, a warm light strip and browsers.
+- **The Needle:**
+  - a glass lobby with lift doors;
+  - stepping into the lift takes you to a viewing deck 360 m up, with a glass railing, deck lights and telescopes;
+  - the deck is a walkable surface, the wings block you there, and the lift brings you back down.
+
+**People in the estates**
+- **Residents:** the city's named, talkable residents now spend about a third of their leisure, meals and meetings in the estates: the Residences gardens, the mall court, the souk and the lake promenade. They arrive directly, being far from the streets, and stand on the mall's raised floor.
+- **Background walkers:** walkers stroll the Residences paths and pool deck, shoppers walk the mall's aisles and the souk, and the promenade walkers now turn back at the mall instead of walking through its corner.
+
+**Getting about** (`vehicle.ts`)
+- **Car:** press F to get into a car.
+  - you can drive anywhere on the ground and on the highway decks;
+  - speed builds and steering grows with speed;
+  - Shift boosts, and running into something sheds speed;
+  - a chase camera follows.
+  - F gets you out.
+- **Metro:** at a metro station, F waits on the platform for the next train. You ride it, and F gets you off at the next stop, on the pavement by the station.
+- **Timetable:** the drawn trains and riders read one shared timetable (`metroTrain`).
+- **HUD:** shows what F does.
+
+**Frontier and organic towns**
+- **Frontier:** covered porches with posts, a rail, a shingle roof, a rocking chair and a lantern; rain barrels; and hitching rails and water troughs at halls.
+- **Organic domes:** round windows that glow after dark, flower beds round the walls, and glowing mushroom lamps by the path.
+
+**Clean-up:** the model builders moved to `src/model/` and are shared by the demo page (`src/demo/modelDemo.ts`) and the game. The game's moving copies come from `Kit.moving` instead of module-level switches.
+
+**Tests:** the estate test now also covers:
+- walking into the mall through each door, along the souk street, and into the Needle lobby;
+- the lift reaching the deck, and the deck holding you;
+- residents' spots being open ground;
+- estate walkers not walking through buildings.
+
+New tests cover driving (speeding up, turning with speed, braking, reversing, stopping at a wall) and riding the metro (boarding, the train arriving, staying on the viaduct, alighting at another station on open ground).
+
+Screenshots: `docs/screenshots/round20/`.

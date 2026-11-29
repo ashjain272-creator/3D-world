@@ -23,6 +23,7 @@ import { PostFX } from '../ui/components/PostFX';
 import { setDetail } from './env';
 import { sceneDebug } from './explorerStore';
 import { DrawDistance } from './lod';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import type { TerrainData } from './terrain';
 
 interface Props {
@@ -80,6 +81,7 @@ export function ExplorerScene(p: Props) {
         <City layout={p.layout} t={p.terrain} quality={quality} civColor={p.civColor} />
         {p.estates && <ModelEstates data={p.estates} y0={p.terrain.flatHeight} quality={quality} />}
         <DrawDistance groundY={p.terrain.flatHeight} />
+        {quality !== 'low' && <AdaptiveResolution maxDpr={quality === 'high' ? 2 : 1.5} />}
         {p.settlement && <Inhabitants settlementId={p.settlement.id} layout={p.layout} t={p.terrain} onPick={p.onPick} />}
         {(p.settlement || p.cloud) && <Crowd layout={p.layout} t={p.terrain} population={p.settlement?.population ?? 3000} quality={quality} planetId={p.planet.id} />}
         <PostFX quality={quality} bloom={0.6} threshold={0.82} grade={1} />

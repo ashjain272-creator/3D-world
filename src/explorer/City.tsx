@@ -993,6 +993,37 @@ function buildGroups(buildings: Building[], y0: number, style: Layout['style'], 
           g.domes.push({ m: mat(b.x + w * 0.5 + 3, y0, b.z + d * 0.3, 3.4, 3.2, 3.4), c: new THREE.Color('#c8a850').offsetHSL(0, 0, (u(32) - 0.5) * 0.1) });
           g.domes.push({ m: mat(b.x + w * 0.5 + 5.5, y0, b.z - d * 0.1, 2.6, 2.4, 2.6), c: new THREE.Color('#bc9a44') });
         }
+        // a covered porch across the front on most houses: a plank deck on a step, posts, a rail
+        // and a shingle roof over it; a rocking chair and a rain barrel at the corner
+        const fl = fr.alongX ? d : w;
+        if (b.kind === 'house' && u(40) < 0.6) {
+          const pw = fl * 0.75;
+          const px = fr.x + fr.sx * 1.1;
+          const pz = fr.z + fr.sz * 1.1;
+          det(px, y0, pz, fr.alongX ? 2.2 : pw, 0.32, fr.alongX ? pw : 2.2, '#8a6a48');
+          for (let q = 0; q < 4; q++) {
+            const a = -pw / 2 + 0.2 + (q * (pw - 0.4)) / 3;
+            det(fr.x + fr.sx * 2.05 + (fr.alongX ? 0 : a), y0 + 0.32, fr.z + fr.sz * 2.05 + (fr.alongX ? a : 0), 0.18, 2.4, 0.18, '#6e5236');
+          }
+          det(px + fr.sx * 0.95, y0 + 0.95, pz + fr.sz * 0.95, fr.alongX ? 0.08 : pw, 0.08, fr.alongX ? pw : 0.08, '#6e5236');
+          det(px, y0 + 2.72, pz, fr.alongX ? 2.6 : pw + 0.4, 0.16, fr.alongX ? pw + 0.4 : 2.6, tone(roofs).getStyle());
+          const cx2 = px + (fr.alongX ? 0 : pw * 0.3);
+          const cz2 = pz + (fr.alongX ? pw * 0.3 : 0);
+          det(cx2, y0 + 0.32, cz2, 0.6, 0.5, 0.6, '#5a3e28', u(41) * 6);
+          det(cx2 - fr.sx * 0.25, y0 + 0.82, cz2 - fr.sz * 0.25, fr.alongX ? 0.08 : 0.6, 0.6, fr.alongX ? 0.6 : 0.08, '#5a3e28');
+          // a lantern hung under the porch roof by the door
+          g.lanterns.push({ m: mat(fr.x + fr.sx * 1.4 + (fr.alongX ? 0 : 1.1), y0 + 2.2, fr.z + fr.sz * 1.4 + (fr.alongX ? 1.1 : 0), 0.35, 0.45, 0.35) });
+        }
+        if (u(42) < 0.5) rnd(b.x + (fr.alongX ? -fr.sx * w * 0.5 : w * 0.5 + 0.5), y0, b.z + (fr.alongX ? d * 0.5 + 0.5 : -fr.sz * d * 0.5), 0.9, 1.2, 0.9, '#5e4630');
+        if (b.kind === 'hall') {
+          // a hitching rail and a water trough out front
+          const hx = fr.x + fr.sx * 4.2;
+          const hz = fr.z + fr.sz * 4.2;
+          for (const sgn of [-1, 1]) det(hx + (fr.alongX ? 0 : sgn * 2), y0, hz + (fr.alongX ? sgn * 2 : 0), 0.2, 1.1, 0.2, '#6e5236');
+          det(hx, y0 + 1.0, hz, fr.alongX ? 0.12 : 4.2, 0.12, fr.alongX ? 4.2 : 0.12, '#6e5236');
+          det(hx + fr.sx * 1.2, y0, hz + fr.sz * 1.2, fr.alongX ? 0.8 : 2.4, 0.6, fr.alongX ? 2.4 : 0.8, '#7a5a3a');
+          det(hx + fr.sx * 1.2, y0 + 0.5, hz + fr.sz * 1.2, fr.alongX ? 0.6 : 2.2, 0.06, fr.alongX ? 2.2 : 0.6, '#4a7a8a');
+        }
         if (u(33) < 0.3) {
           // a cart: bed, shafts and two wheels
           const cx = fr.x + fr.sx * 4 + (fr.alongX ? 0 : 3.5);
@@ -1075,6 +1106,36 @@ function buildGroups(buildings: Building[], y0: number, style: Layout['style'], 
           rnd(b.x, top - 0.25, b.z, b.w * 0.2, 0.5, b.w * 0.2, '#7a6a52');
           g.lanterns.push({ m: mat(b.x, top + 0.25, b.z, 0.8, 0.45, 0.8) });
         } else rnd(b.x + r0 * 0.3, top - 1, b.z - r0 * 0.2, 0.5, 2.2, 0.5, '#5a4a3a');
+        // round windows in the shell (low domes, beehives, clusters and two-tiers): a pale frame
+        // round a pane that glows after dark
+        const dAng = Math.atan2(b.door[0] - b.x, b.door[1] - b.z);
+        if (variant !== 2 && variant !== 3) {
+          const hh = variant === 1 ? b.h * 1.6 : variant === 5 ? b.h * 0.7 : b.h;
+          const wy = hh * 0.42;
+          const rr = r0 * (variant === 1 ? 0.9 : variant === 5 ? 1.1 : 1) * Math.sqrt(1 - 0.42 * 0.42);
+          for (let k = 0; k < 4; k++) {
+            const a = dAng + Math.PI * 0.5 + k * (Math.PI / 3) + (U(20) - 0.5) * 0.3;
+            const wx = b.x + Math.sin(a) * rr;
+            const wz = b.z + Math.cos(a) * rr;
+            det(wx, y0 + wy, wz, 1.05, 1.05, 0.14, '#e8e0cc', a);
+            // the pane: a round lamp-glass disc, dark by day and lit warm after dark
+            g.lanterns.push({ m: mat(wx + Math.sin(a) * 0.09, y0 + wy + 0.52, wz + Math.cos(a) * 0.09, 0.82, 0.86, 0.1, a) });
+          }
+        }
+        // flower beds round the foot of the walls, and glowing mushroom lamps by the path
+        const flowers = ['#e86a8a', '#f2c94c', '#9a6ad8', '#ff8a4a', '#f4f4ec'];
+        for (let k = 0; k < 6; k++) {
+          const a = dAng + Math.PI * 0.3 + k * ((Math.PI * 1.4) / 5);
+          rnd(b.x + Math.sin(a) * (r0 + 0.9), y0, b.z + Math.cos(a) * (r0 + 0.9), 1.2, 0.35, 1.2, flowers[Math.floor(U(21 + k) * flowers.length)]);
+        }
+        for (const sgn of [-1, 1]) {
+          const a = dAng + sgn * 0.5;
+          const mx = b.x + Math.sin(a) * (r0 + 2.4);
+          const mz = b.z + Math.cos(a) * (r0 + 2.4);
+          rnd(mx, y0, mz, 0.25, 1.1, 0.25, '#e8e0cc');
+          g.domes.push({ m: mat(mx, y0 + 1.05, mz, 1.1, 0.8, 1.1), c: new THREE.Color(U(27) < 0.5 ? '#c8402e' : '#d8a844') });
+          g.lanterns.push({ m: mat(mx, y0 + 0.95, mz, 0.4, 0.25, 0.4) });
+        }
         // door facing the path, coloured lintel, a lantern and maybe a little garden wall
         const dx = b.door[0] - b.x;
         const dz = b.door[1] - b.z;

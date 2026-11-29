@@ -1018,7 +1018,7 @@ Screenshots: `docs/screenshots/palace/` (pal-halldoor, pal-hall, pal-domein, pal
 
 ## Demo (not part of the game): scale-model style
 
-A standalone page, `model-demo.html` (code in `src/demo/model/`), tries out the look of a developer's sales model before anything in the game changes. Nothing in the game imports it.
+A standalone page, `model-demo.html` (page code in `src/demo/modelDemo.ts`, builders in `src/model/`, shared with the game), tries out the look of a developer's sales model before anything in the game changes. The game uses the builders, not the page.
 
 - **The block:** four towers behind a podium arcade, a pool deck, seven terraced mid-rise blocks, about 560 trees, paths with bollard lights, and a boulevard with a planted median, street lamps and cars.
 - **Towers:**
@@ -1089,7 +1089,7 @@ The two scenes from the scale-model demo are now in the game beside the futurist
 - **Collisions:** the buildings block movement. The builders now record their footprints in the kit (`Kit.solid`), and `modelEstates.ts` turns those into colliders.
 - **Drawing:** the estates are drawn in tiles that follow the city's height-aware draw distance (`EstatesView.tsx`). Tall pieces keep the skyline from the street, and everything draws from high up.
 - **Night:** windows, pools and lamps follow the game's clock instead of the demo's dusk/day switch.
-- **Shared materials:** the demo and the game take them from `src/demo/model/materials.ts`.
+- **Shared materials:** the demo and the game take them from `src/model/materials.ts`.
 
 **Tests:** a new test checks, for each capital and city:
 - no city building or street stands on an estate, and the estates stay off the airport, the shore and each other;
@@ -1120,7 +1120,7 @@ Screenshots: `docs/screenshots/estates/`.
 - **Clipping:** the expressways stop at an estate's edge instead of crossing its grounds.
 - **Site positions:** these now live in the city's features (`features.modelEstates`), so the terrain, the roads and the estates all read the same sites.
 
-**Moving parts** (`src/demo/model/motion.ts`; the demo page itself stays still). In the game, these replace their still copies:
+**Moving parts** (`src/model/motion.ts`; the demo page itself stays still). In the game, these replace their still copies:
 - traffic in both directions on the Residences boulevard, Downtown's ring road and the 10-lane highway;
 - the metro train shuttling along the viaduct and stopping at the station;
 - the 70 fountain jets rising and falling in waves;

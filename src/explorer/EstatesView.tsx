@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GEOMETRY } from '../demo/model/kit';
-import { makeModelMats, modelShadows } from '../demo/model/materials';
+import { GEOMETRY } from '../model/kit';
+import { makeModelMats, modelShadows } from '../model/materials';
 import { nightUniform } from './City';
 import { type LodItem, type LodLevel, TiledInstances, drawDistance } from './lod';
 import { Html } from '@react-three/drei';

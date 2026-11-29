@@ -28,6 +28,12 @@ export class Kit {
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   count = 0;
+  /**
+   * Where the pieces that move in the game go (cars, the metro train, fountain jets, promenade
+   * walkers): the game animates its own copies and points this at a kit it throws away; in the
+   * demo it is the kit itself.
+   */
+  moving: Kit = this;
   /** Footprints of the solid buildings (local x, z), for walk-through checks in the game. */
   solids: { type: 'box' | 'circle'; x: number; z: number; hw: number; hd: number }[] = [];
 

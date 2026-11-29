@@ -1,7 +1,7 @@
-import { Kit } from '../demo/model/kit';
-import { buildSite } from '../demo/model/site';
-import { buildDowntown } from '../demo/model/downtown';
-import { type MMover, downtownMotion, residencesMotion } from '../demo/model/motion';
+import { Kit } from '../model/kit';
+import { buildSite } from '../model/site';
+import { buildDowntown } from '../model/downtown';
+import { type MMover, downtownMotion, residencesMotion } from '../model/motion';
 import type { Collider, EstateSite } from './layout';
 
 /**
@@ -27,8 +27,11 @@ export function buildEstates(sites: EstateSite[]): Estates | null {
   const colliders: Collider[] = [];
   for (const site of sites) {
     const kit = new Kit();
-    if (site.kind === 'residences') buildSite(kit, undefined, { movingTraffic: true, compact: site.compact });
-    else buildDowntown(kit, { moving: true });
+    // the game animates its own traffic, train, jets and walkers (motion.ts): the builders' still
+    // copies go into a kit that is thrown away
+    kit.moving = new Kit();
+    if (site.kind === 'residences') buildSite(kit, undefined, { compact: site.compact });
+    else buildDowntown(kit);
     estates.push({ site, kit, movers: site.kind === 'residences' ? residencesMotion() : downtownMotion() });
     for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z });
   }

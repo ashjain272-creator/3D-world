@@ -9,11 +9,11 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { HorizontalTiltShiftShader } from 'three/examples/jsm/shaders/HorizontalTiltShiftShader.js';
 import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTiltShiftShader.js';
-import { Kit, rng } from './kit';
-import { makeModelMats, modelShadows } from './materials';
-import { buildPlinth, buildSite } from './site';
-import { tower } from './buildings';
-import { buildDowntown } from './downtown';
+import { Kit, rng } from '../model/kit';
+import { makeModelMats, modelShadows } from '../model/materials';
+import { buildPlinth, buildSite } from '../model/site';
+import { tower } from '../model/buildings';
+import { buildDowntown } from '../model/downtown';
 
 /**
  * Scale-model style demo: a standalone page (not part of the game) showing apartment towers and

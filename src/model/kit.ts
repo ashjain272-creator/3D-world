@@ -34,15 +34,24 @@ export class Kit {
    * demo it is the kit itself.
    */
   moving: Kit = this;
-  /** Footprints of the solid buildings (local x, z), for walk-through checks in the game. */
-  solids: { type: 'box' | 'circle'; x: number; z: number; hw: number; hd: number }[] = [];
+  /**
+   * Footprints of the solid buildings (local x, z), for walk-through checks in the game. `top`,
+   * when given, is the height they stop at (a walker standing higher passes over them).
+   */
+  solids: { type: 'box' | 'circle'; x: number; z: number; hw: number; hd: number; top?: number }[] = [];
+  /** Raised floors you can stand on (rings round a centre: r0 to r1), e.g. a viewing deck. */
+  decks: { x: number; z: number; r0: number; r1: number; y: number }[] = [];
+  /** Raised floors you can stand on, rectangular (centre and size), e.g. a mall's floor. */
+  floors: { x: number; z: number; w: number; d: number; y: number }[] = [];
+  /** Lifts: stepping into one at (x, y, z) takes you to its other end. */
+  lifts: { a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number; yaw: number }; back: { x: number; z: number; yaw: number } }[] = [];
 
-  solid(x: number, z: number, w: number, d: number) {
-    this.solids.push({ type: 'box', x, z, hw: w / 2, hd: d / 2 });
+  solid(x: number, z: number, w: number, d: number, top?: number) {
+    this.solids.push({ type: 'box', x, z, hw: w / 2, hd: d / 2, top });
   }
 
-  solidRound(x: number, z: number, r: number) {
-    this.solids.push({ type: 'circle', x, z, hw: r, hd: 0 });
+  solidRound(x: number, z: number, r: number, top?: number) {
+    this.solids.push({ type: 'circle', x, z, hw: r, hd: 0, top });
   }
 
   /** Turns are applied yaw, then pitch about x, then roll about z (Euler order YXZ). */

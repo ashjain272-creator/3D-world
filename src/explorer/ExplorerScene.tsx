@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import { ModelEstates } from './EstatesView';
 import type { Estates } from './modelEstates';
-import { Suspense } from 'react';
+import { Suspense, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Planet, Settlement, StarSystem } from '../sim/types';
 import { useApp } from '../state/store';
@@ -49,6 +49,17 @@ interface Props {
 
 export function ExplorerScene(p: Props) {
   const quality = useApp((s) => s.settings.quality);
+  // where you can stand above the ground: highway decks, and the estates' raised floors
+  const surface = useMemo(() => {
+    const a = p.highways?.surface;
+    const b = p.estates?.surface;
+    if (!a || !b) return a ?? b;
+    return (x: number, z: number, y: number) => {
+      const u = a(x, z, y);
+      const v = b(x, z, y);
+      return u === null ? v : v === null ? u : Math.max(u, v);
+    };
+  }, [p.highways, p.estates]);
   // shader detail is baked into materials when they are built; remount the scene when quality changes
   setDetail(quality);
   return (
@@ -86,7 +97,7 @@ export function ExplorerScene(p: Props) {
         {p.settlement && <Inhabitants settlementId={p.settlement.id} layout={p.layout} t={p.terrain} onPick={p.onPick} />}
         {(p.settlement || p.cloud) && <Crowd layout={p.layout} t={p.terrain} population={p.settlement?.population ?? 3000} quality={quality} planetId={p.planet.id} />}
         <PostFX quality={quality} bloom={0.6} threshold={0.82} grade={1} />
-        <Player t={p.terrain} layout={p.layout} colliders={p.colliders} onInteract={p.onInteract} spawnKey={p.locationKey} surface={p.highways?.surface} blocked={p.highways?.blocked} />
+        <Player t={p.terrain} layout={p.layout} colliders={p.colliders} onInteract={p.onInteract} spawnKey={p.locationKey} surface={surface} blocked={p.highways?.blocked} />
       </Suspense>
     </Canvas>
   );

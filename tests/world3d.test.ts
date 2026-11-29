@@ -277,6 +277,45 @@ describe('futuristic districts', () => {
       if (!town) expect(hit(sites[1].x, sites[1].z - 60)).toBe(true); // the supertall
       expect(hit(sites[0].x - 2, sites[0].z - 64)).toBe(true); // a tower
       expect(hit(sites[0].x + 4, sites[0].z - 6)).toBe(false); // the pool deck
+      // Downtown's buildings you can walk into: the mall through each door to the court, the souk
+      // through a doorway and along its street, and the Needle's lobby to the lift; the lift's top
+      // stands on the viewing deck, and the deck holds you
+      if (!town) {
+        const dt2 = sites[1];
+        const free = (x: number, z: number) => !est.colliders.some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw + 0.7 : Math.abs(c.x - x) < c.hw + 0.7 && Math.abs(c.z - z) < c.hd + 0.7));
+        const walk = (pts: [number, number][], what: string) => {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const [ax, az] = pts[i];
+            const [bx, bz] = pts[i + 1];
+            const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
+            for (let k = 0; k <= n; k++) {
+              const x = dt2.x + ax + ((bx - ax) * k) / n;
+              const z = dt2.z + az + ((bz - az) * k) / n;
+              expect(free(x, z), `${what} blocked at ${(x - dt2.x).toFixed(1)},${(z - dt2.z).toFixed(1)}`).toBe(true);
+            }
+          }
+        };
+        const mx = 320;
+        const mz = 10;
+        walk([[mx - 130 - 22, mz], [mx - 60, mz], [mx - 60, mz + 20]], 'mall west door');
+        walk([[mx, mz + 90 + 22], [mx, mz + 60], [mx - 15, mz + 40]], 'mall south door');
+        walk([[mx + 130 + 22, mz - 40], [mx + 100, mz - 40], [mx + 60, mz + 10]], 'mall east door');
+        expect(free(dt2.x + mx, dt2.z + mz - 90 + 1)).toBe(false);
+        const sx = 40;
+        const sz = 215;
+        walk([[sx - 115 + 4 + 5, sz - 17 - 6], [sx - 115 + 4 + 5, sz - 4], [sx + 80, sz - 4]], 'souk');
+        expect(free(dt2.x + sx - 115 + 4, sz + dt2.z - 17)).toBe(false);
+        walk([[0, -60 + 32], [0, -60 + 14.2]], 'Needle lobby');
+        expect(est.lifts.length).toBe(1);
+        const lift = est.lifts[0];
+        expect(lift.b.y - lift.a.y).toBeGreaterThan(300);
+        expect(est.surface(lift.b.x, lift.b.z, 1e6)).toBeCloseTo(lift.b.y, 3);
+        expect(est.surface(dt2.x, dt2.z - 60 + 30, 1e6)).toBeNull();
+        expect(est.surface(lift.b.x, lift.b.z, 0)).toBeNull();
+        // the deck arrival point is clear, and the wings stand across the deck
+        expect(free(lift.b.x, lift.b.z)).toBe(true);
+        expect(free(dt2.x + Math.cos(Math.PI / 2) * 18, dt2.z - 60 - Math.sin(Math.PI / 2) * 18)).toBe(false);
+      }
       // the estates' places set you down on open ground inside them, clear of the buildings
       const { estatePlaces } = await import('../src/explorer/modelEstates');
       const places = estatePlaces(sites);

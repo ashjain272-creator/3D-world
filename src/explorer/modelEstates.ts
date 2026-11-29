@@ -16,26 +16,61 @@ export interface Estate {
   movers: MMover[];
 }
 
+/** A lift between two floors (world coordinates, absolute heights). */
+export interface EstateLift {
+  a: { x: number; y: number; z: number };
+  b: { x: number; y: number; z: number; yaw: number };
+  back: { x: number; z: number; yaw: number };
+}
+
 export interface Estates {
   estates: Estate[];
   colliders: Collider[];
+  /** Raised floors you can stand on (the Needle's deck), like a highway deck: see roadNetwork. */
+  surface: (x: number, z: number, y: number) => number | null;
+  lifts: EstateLift[];
 }
 
-export function buildEstates(sites: EstateSite[]): Estates | null {
+/** `y0`: the ground the estates stand on (their raised floors and collider tops are above it). */
+export function buildEstates(sites: EstateSite[], y0 = 0): Estates | null {
   if (!sites.length) return null;
   const estates: Estate[] = [];
   const colliders: Collider[] = [];
+  const decks: { x: number; z: number; r0: number; r1: number; y: number }[] = [];
+  const floors: { x: number; z: number; w: number; d: number; y: number }[] = [];
+  const lifts: EstateLift[] = [];
   for (const site of sites) {
     const kit = new Kit();
     // the game animates its own traffic, train, jets and walkers (motion.ts): the builders' still
     // copies go into a kit that is thrown away
     kit.moving = new Kit();
     if (site.kind === 'residences') buildSite(kit, undefined, { compact: site.compact });
-    else buildDowntown(kit);
+    else buildDowntown(kit, { interiors: true });
     estates.push({ site, kit, movers: site.kind === 'residences' ? residencesMotion() : downtownMotion() });
-    for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z });
+    for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z, top: c.top === undefined ? undefined : y0 + c.top });
+    for (const d of kit.decks) decks.push({ ...d, x: d.x + site.x, z: d.z + site.z, y: y0 + d.y });
+    for (const f of kit.floors) floors.push({ ...f, x: f.x + site.x, z: f.z + site.z, y: y0 + f.y });
+    for (const l of kit.lifts)
+      lifts.push({
+        a: { x: l.a.x + site.x, y: y0 + l.a.y, z: l.a.z + site.z },
+        b: { x: l.b.x + site.x, y: y0 + l.b.y, z: l.b.z + site.z, yaw: l.b.yaw },
+        back: { x: l.back.x + site.x, z: l.back.z + site.z, yaw: l.back.yaw },
+      });
   }
-  return { estates, colliders };
+  const surface = (x: number, z: number, y: number) => {
+    let best: number | null = null;
+    for (const d of decks) {
+      const r = Math.hypot(x - d.x, z - d.z);
+      if (r < d.r0 || r > d.r1 || d.y > y + 1.1) continue;
+      if (best === null || d.y > best) best = d.y;
+    }
+    for (const f of floors) {
+      if (Math.abs(x - f.x) > f.w / 2 || Math.abs(z - f.z) > f.d / 2 || f.y > y + 1.1) continue;
+      if (best === null || f.y > best) best = f.y;
+    }
+    return best;
+  };
+  return { estates, colliders, surface, lifts };
 }
 
 /** A named place in the model estates: listed in Locations, labelled, and marked on the minimap. */

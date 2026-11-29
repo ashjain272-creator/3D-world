@@ -118,7 +118,7 @@ function Explorer({ target }: { target: Target }) {
   const highways = useMemo(() => generateHighways(layout, terrain), [layout, terrain]);
   sceneDebug.roads = highways ? highways.roads.map((r) => ({ kind: r.kind, pts: r.pts.filter((_, i) => i % 4 === 0).map((p) => [p.x, p.y, p.z]) })) : [];
   // the model estates beside a futuristic city (from the scale-model demo)
-  const estates = useMemo(() => (cityLayout?.features?.modelEstates.length ? buildEstates(cityLayout.features.modelEstates) : null), [cityLayout]);
+  const estates = useMemo(() => (cityLayout?.features?.modelEstates.length ? buildEstates(cityLayout.features.modelEstates, terrain.flatHeight) : null), [cityLayout, terrain]);
   const places = useMemo(() => (cityLayout?.features?.modelEstates ? estatePlaces(cityLayout.features.modelEstates) : []), [cityLayout]);
   const colliders = useMemo(() => buildColliderGrid([...layout.colliders, ...vegetation.colliders, ...(highways?.colliders ?? []), ...(estates?.colliders ?? [])]), [layout, vegetation, highways, estates]);
   const [ready, setReady] = useState(false);

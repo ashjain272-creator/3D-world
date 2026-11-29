@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GEOMETRY } from '../model/kit';
@@ -7,6 +7,7 @@ import { nightUniform } from './City';
 import { type LodItem, type LodLevel, TiledInstances, drawDistance } from './lod';
 import { Html } from '@react-three/drei';
 import { type Estates, estatePlaces } from './modelEstates';
+import { playerCommands, playerState } from './explorerStore';
 
 /** Simpler stand-ins for round pieces seen from a distance (a tree's canopy, a dome, a column). */
 const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
@@ -171,8 +172,22 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
   useEffect(() => () => moving.forEach((m) => m.mesh.dispose()), [moving]);
   const { camera, clock } = useThree();
   const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0) }), []);
+  // lifts: stepping into a lift's doorway takes you to its other end; you must step out of the
+  // doorway you arrive by before another ride
+  const lift = useRef({ armed: true });
   useFrame(() => {
     const t = clock.elapsedTime;
+    let inside = false;
+    for (const l of data.lifts) {
+      const atA = Math.hypot(playerState.x - l.a.x, playerState.z - l.a.z) < 1.6 && Math.abs(playerState.y - l.a.y) < 3;
+      const atB = Math.hypot(playerState.x - l.a.x, playerState.z - l.a.z) < 1.6 && Math.abs(playerState.y - l.b.y) < 3;
+      if (!atA && !atB) continue;
+      inside = true;
+      if (!lift.current.armed) continue;
+      lift.current.armed = false;
+      playerCommands.teleport = atA ? { x: l.b.x, z: l.b.z, yaw: l.b.yaw, top: true } : { x: l.back.x, z: l.back.z, yaw: l.back.yaw };
+    }
+    if (!inside) lift.current.armed = true;
     // poses once per mover per frame, then every piece of every mover
     data.estates.forEach((e, ei) => {
       // movers only animate near an estate (or seen from high above)

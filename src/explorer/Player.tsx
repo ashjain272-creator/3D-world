@@ -2,7 +2,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useApp } from '../state/store';
-import { playerCommands, playerState, useExplorer } from './explorerStore';
+import { playerCommands, playerState, sceneDebug, useExplorer } from './explorerStore';
+import { CAR, type CarState, type MetroRide, boardAt, stationExit, stationNear, stepCar, trainAt } from './vehicle';
 import { resolveCollisionsGrid, type ColliderGrid, type Layout } from './layout';
 import { humanoidGeometry, humanoidMaterial } from './humanoid';
 import type { TerrainData } from './terrain';
@@ -21,6 +22,9 @@ const JUMP = 11;
 const suitFigure = humanoidMaterial({ shirt: new THREE.Color('#e4ecf6'), pants: new THREE.Color('#5a6a82'), skin: new THREE.Color('#d8a67e'), hair: new THREE.Color('#2a1c14'), longHair: false });
 
 export function Player({ t, layout, colliders, onInteract, spawnKey, surface, blocked }: { t: TerrainData; layout: Layout; colliders: ColliderGrid; onInteract: () => void; spawnKey: string; surface?: (x: number, z: number, y: number) => number | null; blocked?: (x: number, z: number, y: number) => boolean }) {
+  // getting about: on foot, in a car (F), or on the metro (F at a station)
+  const veh = useRef<{ mode: 'foot' | 'car' | 'metro'; car: CarState; ride: MetroRide | null; press: boolean }>({ mode: 'foot', car: { x: 0, z: 0, yaw: 0, speed: 0 }, ride: null, press: false });
+  const carRef = useRef<THREE.Group>(null);
   const { camera, gl } = useThree();
   const body = useRef<THREE.Group>(null);
   const keys = useRef<Record<string, boolean>>({});
@@ -47,6 +51,7 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
       keys.current[e.code] = true;
       if (e.code === 'KeyE') onInteract();
       if (e.code === 'KeyV') useExplorer.getState().toggleView();
+      if (e.code === 'KeyF' && !e.repeat) veh.current.press = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     };
     const up = (e: KeyboardEvent) => (keys.current[e.code] = false);
@@ -99,8 +104,10 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
   }, [gl, onInteract, sens, invert]);
 
   const tmp = useRef(new THREE.Vector3());
-  useFrame((_, rawDt) => {
+  const clockRef = useRef(0);
+  useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.12);
+    clockRef.current = clock.elapsedTime;
     const s = st.current;
     const k = keys.current;
     const frozen = !!talking;
@@ -118,9 +125,87 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
       if (playerCommands.view.dist !== undefined) s.dist = playerCommands.view.dist;
       playerCommands.view = null;
     }
+    // ── vehicles: F gets into a car (or, at a metro station, onto the platform for the next
+    // train) and F again gets out (off the train at its next stop)
+    const v = veh.current;
+    const clockT = (sceneDebug as { flightTime?: number }).flightTime ?? clockRef.current;
+    if (v.press && !frozen) {
+      v.press = false;
+      if (v.mode === 'foot') {
+        const st = layout.features ? stationNear(layout.features, s.x, s.z) : null;
+        if (st !== null && layout.features) {
+          v.mode = 'metro';
+          v.ride = boardAt(layout.features, st, clockT);
+        } else {
+          v.mode = 'car';
+          v.car = { x: s.x, z: s.z, yaw: s.yaw, speed: 0 };
+        }
+      } else if (v.mode === 'car') {
+        v.mode = 'foot';
+        // step out beside the car
+        const [ex, ez] = resolveCollisionsGrid(colliders, v.car.x + Math.cos(v.car.yaw) * 2.4, v.car.z - Math.sin(v.car.yaw) * 2.4, 0.7, s.y);
+        s.x = ex;
+        s.z = ez;
+      } else if (v.ride) {
+        if (v.ride.waiting) {
+          v.mode = 'foot';
+          v.ride = null;
+        } else v.ride.alight = true;
+      }
+    }
+    playerState.vehicle = v.mode;
+    if (v.mode === 'car') {
+      const thr = frozen ? 0 : (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+      const steer = frozen ? 0 : (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
+      v.car = stepCar(v.car, { throttle: thr, steer, boost: !!(k.ShiftLeft || k.ShiftRight) }, dt, (x, z) => {
+        const lim = t.size * 0.48;
+        const [rx, rz] = resolveCollisionsGrid(colliders, THREE.MathUtils.clamp(x, -lim, lim), THREE.MathUtils.clamp(z, -lim, lim), CAR.radius, s.y);
+        return [rx, rz];
+      });
+      s.x = v.car.x;
+      s.z = v.car.z;
+      s.yaw += (v.car.yaw - s.yaw) * Math.min(1, dt * 4);
+      const deck = surface ? surface(s.x, s.z, s.y + 0.6) : null;
+      s.y = Math.max(t.height(s.x, s.z), deck ?? -Infinity);
+      s.vy = 0;
+      s.grounded = true;
+    } else if (v.mode === 'metro' && v.ride && layout.features) {
+      const f = layout.features;
+      const at = trainAt(f, v.ride, clockT, t.flatHeight);
+      if (v.ride.waiting) {
+        // on the platform: the train pulls in, you step aboard
+        const sx = f.metro.stations[v.ride.station];
+        if (at.station === v.ride.station) v.ride.waiting = false;
+        s.x = sx + 3;
+        s.z = f.metro.z + (v.ride.train === 0 ? -3.6 : 3.6);
+        s.y = t.flatHeight + 6.05;
+      } else {
+        if (v.ride.alight && at.station !== null) {
+          const ex = stationExit(f, at.station);
+          v.mode = 'foot';
+          v.ride = null;
+          s.x = ex.x;
+          s.z = ex.z;
+          s.y = t.height(ex.x, ex.z);
+        } else {
+          // aboard, in the second car
+          s.x = at.pose.x + Math.sin(at.pose.yaw) * -14;
+          s.z = at.pose.z;
+          s.y = at.pose.y + 0.3;
+          s.yaw += (at.pose.yaw - s.yaw) * Math.min(1, dt * 2);
+        }
+      }
+      s.vy = 0;
+      s.grounded = true;
+    }
+    if (carRef.current) {
+      carRef.current.visible = v.mode === 'car';
+      carRef.current.position.set(v.car.x, s.y, v.car.z);
+      carRef.current.rotation.y = v.car.yaw;
+    }
     let fx = 0,
       fz = 0;
-    if (!frozen) {
+    if (!frozen && v.mode === 'foot') {
       if (k.KeyW || k.ArrowUp) fz += 1;
       if (k.KeyS || k.ArrowDown) fz -= 1;
       if (k.KeyA || k.ArrowLeft) fx += 1;
@@ -172,8 +257,8 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
       s.x = THREE.MathUtils.clamp(nx, -lim, lim);
       s.z = THREE.MathUtils.clamp(nz, -lim, lim);
     }
-    const deck = surface ? surface(s.x, s.z, s.y + 0.05) : null;
-    const ground = Math.max(t.height(s.x, s.z), deck ?? -Infinity, t.waterLevel !== null ? (t.look.frozen ? t.waterLevel + 0.05 : t.waterLevel - 1.2) : -Infinity);
+    const deck = surface && v.mode === 'foot' ? surface(s.x, s.z, s.y + 0.05) : null;
+    const ground = v.mode !== 'foot' ? s.y : Math.max(t.height(s.x, s.z), deck ?? -Infinity, t.waterLevel !== null ? (t.look.frozen ? t.waterLevel + 0.05 : t.waterLevel - 1.2) : -Infinity);
     if (s.grounded && k.Space && !frozen) {
       s.vy = JUMP;
       s.grounded = false;
@@ -194,7 +279,7 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
     if (body.current) {
       body.current.position.set(s.x, s.y, s.z);
       body.current.rotation.y = s.yaw;
-      body.current.visible = !firstPerson;
+      body.current.visible = !firstPerson && v.mode === 'foot';
     }
     // camera
     const head = tmp.current.set(s.x, s.y + 1.8, s.z);
@@ -208,6 +293,18 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
         pc.fov = fov;
         pc.updateProjectionMatrix();
       }
+    } else if (v.mode !== 'foot') {
+      // driving or riding: a chase camera behind and above, looking ahead
+      // (the metro runs under the spine expressway's deck: its camera stays low, beside the train)
+      const back = v.mode === 'car' ? 11 + Math.abs(v.car.speed) * 0.12 : 16;
+      const up = v.mode === 'car' ? 4 : 2.2;
+      const cx = s.x - Math.sin(s.yaw) * back;
+      const cz = s.z - Math.cos(s.yaw) * back;
+      const cy = Math.max(s.y + up, t.height(cx, cz) + 1.5);
+      camera.position.x += (cx - camera.position.x) * Math.min(1, dt * 6);
+      camera.position.y += (cy - camera.position.y) * Math.min(1, dt * 6);
+      camera.position.z += (cz - camera.position.z) * Math.min(1, dt * 6);
+      camera.lookAt(s.x + Math.sin(s.yaw) * 8, s.y + 1.5, s.z + Math.cos(s.yaw) * 8);
     } else if (firstPerson) {
       camera.position.copy(head);
       const tx = s.x + Math.sin(s.yaw) * Math.cos(s.pitch - 0.25);
@@ -229,6 +326,10 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
   });
 
   return (
+    <>
+    <group ref={carRef} visible={false}>
+      <PlayerCar />
+    </group>
     <group ref={body}>
       <mesh geometry={humanoidGeometry()} material={suitFigure.material} castShadow scale={1.08} />
       {/* glowing visor across the eyes and a small pack on the back */}
@@ -248,6 +349,41 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
         <ringGeometry args={[0.8, 0.95, 32]} />
         <meshBasicMaterial color="#6fd6ff" transparent opacity={0.55} />
       </mesh>
+    </group>
+    </>
+  );
+}
+
+/** The player's car: a low silver coupé with lit lamps, front along +z. */
+function PlayerCar() {
+  return (
+    <group>
+      <mesh position={[0, 0.55, 0]} castShadow>
+        <boxGeometry args={[1.9, 0.7, 4.5]} />
+        <meshStandardMaterial color="#c8ccd2" roughness={0.25} metalness={0.7} />
+      </mesh>
+      <mesh position={[0, 1.15, -0.3]} castShadow>
+        <boxGeometry args={[1.7, 0.55, 2.2]} />
+        <meshStandardMaterial color="#1b222a" roughness={0.1} metalness={0.6} />
+      </mesh>
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <mesh position={[sx * 0.65, 0.65, 2.26]}>
+            <boxGeometry args={[0.4, 0.15, 0.05]} />
+            <meshBasicMaterial color="#fff6e0" toneMapped={false} />
+          </mesh>
+          <mesh position={[sx * 0.65, 0.7, -2.26]}>
+            <boxGeometry args={[0.45, 0.14, 0.05]} />
+            <meshBasicMaterial color="#ff2a2a" toneMapped={false} />
+          </mesh>
+          {[-1.45, 1.45].map((wz) => (
+            <mesh key={wz} position={[sx * 0.95, 0.34, wz]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.34, 0.34, 0.28, 12]} />
+              <meshStandardMaterial color="#1a1a1a" roughness={0.9} />
+            </mesh>
+          ))}
+        </group>
+      ))}
     </group>
   );
 }

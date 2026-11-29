@@ -5,12 +5,13 @@ import { create } from 'zustand';
  * High-frequency values (player position) live in a mutable object read by
  * the minimap; the store holds only low-frequency UI state.
  */
-export const playerState = {
+export const playerState: { x: number; y: number; z: number; yaw: number; speed: number; vehicle: 'foot' | 'car' | 'metro' } = {
   x: 0,
   y: 0,
   z: 0,
   yaw: 0,
   speed: 0,
+  vehicle: 'foot',
 };
 
 /** One-shot commands for the controller (used by automation and "travel to" actions). */

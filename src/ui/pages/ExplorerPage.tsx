@@ -128,6 +128,12 @@ function Explorer({ target }: { target: Target }) {
   const talkingId = useExplorer((s) => s.talkingId);
   const setTalking = useExplorer((s) => s.setTalking);
   const locked = useExplorer((s) => s.locked);
+  // what F does right now (polled: the player's state lives outside React)
+  const [vehicle, setVehicle] = useState<'foot' | 'car' | 'metro'>('foot');
+  useEffect(() => {
+    const iv = window.setInterval(() => setVehicle(playerState.vehicle), 300);
+    return () => window.clearInterval(iv);
+  }, []);
   const [discovered, setDiscovered] = useState<string[]>(() => [...w.player.discoveredLandmarkIds]);
 
   useEffect(() => {
@@ -243,6 +249,9 @@ function Explorer({ target }: { target: Target }) {
         </span>
         <span>
           <kbd>V</kbd> camera
+        </span>
+        <span>
+          <kbd>F</kbd> {vehicle === 'car' ? 'get out' : vehicle === 'metro' ? 'get off at the next stop' : 'drive · ride the metro at a station'}
         </span>
       </div>
     </div>

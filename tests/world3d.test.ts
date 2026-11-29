@@ -867,3 +867,61 @@ describe('futuristic districts', () => {
     expect(generateDistricts(generateLayout(other), 0, true).pieces.length).toBe(0);
   });
 });
+
+describe('getting about', () => {
+  const w = freshWorld();
+  const cities = Object.values(w.settlements).filter((s) => s.style === 'futuristic');
+  it('drives a car: speeds up, turns with speed, brakes, reverses and stops at walls', async () => {
+    const { stepCar, CAR } = await import('../src/explorer/vehicle');
+    const free = (x: number, z: number): [number, number] => [x, z];
+    let c = { x: 0, z: 0, yaw: 0, speed: 0 };
+    // a parked car does not turn on the spot
+    c = stepCar(c, { throttle: 0, steer: 1, boost: false }, 0.1, free);
+    expect(c.yaw).toBe(0);
+    for (let i = 0; i < 60; i++) c = stepCar(c, { throttle: 1, steer: 0, boost: false }, 0.1, free);
+    expect(c.speed).toBeCloseTo(CAR.top, 1);
+    expect(c.z).toBeGreaterThan(80);
+    for (let i = 0; i < 20; i++) c = stepCar(c, { throttle: 1, steer: 1, boost: false }, 0.1, free);
+    expect(c.yaw).toBeGreaterThan(1);
+    for (let i = 0; i < 30; i++) c = stepCar(c, { throttle: 1, steer: 0, boost: true }, 0.1, free);
+    expect(c.speed).toBeGreaterThan(CAR.top + 5);
+    for (let i = 0; i < 40; i++) c = stepCar(c, { throttle: -1, steer: 0, boost: false }, 0.1, free);
+    expect(c.speed).toBeLessThan(0);
+    expect(c.speed).toBeGreaterThanOrEqual(-CAR.reverse);
+    // a wall at z = 10 stops the car and takes its speed
+    const wall = (x: number, z: number): [number, number] => [x, Math.min(z, 10)];
+    let w = { x: 0, z: 0, yaw: 0, speed: 0 };
+    for (let i = 0; i < 40; i++) w = stepCar(w, { throttle: 1, steer: 0, boost: false }, 0.1, wall);
+    expect(w.z).toBe(10);
+    expect(w.speed).toBeLessThan(CAR.top * 0.5);
+  });
+
+  it('rides the metro: boards at a station, the train comes, gets off at a later stop on open ground', async () => {
+    const { boardAt, stationExit, stationNear, trainAt } = await import('../src/explorer/vehicle');
+    const s = cities.find((c) => c.kind === 'capital')!;
+    const l = generateLayout(s);
+    const f = l.features!;
+    const st = 1;
+    const sx = f.metro.stations[st];
+    expect(stationNear(f, sx + 8, f.metro.z + 10)).toBe(st);
+    expect(stationNear(f, sx + 8, f.metro.z + 120)).toBeNull();
+    const ride = boardAt(f, st, 0);
+    // the train reaches the station and stops there within a few minutes
+    let t = 0;
+    while (t < 400 && trainAt(f, ride, t, 0).station !== st) t += 0.25;
+    expect(t).toBeLessThan(400);
+    ride.waiting = false;
+    // ride on until it stands at another station
+    let t2 = t + 12;
+    while (t2 < t + 600 && (trainAt(f, ride, t2, 0).station ?? st) === st) t2 += 0.25;
+    const other = trainAt(f, ride, t2, 0).station;
+    expect(other).not.toBeNull();
+    expect(other).not.toBe(st);
+    // the train stays on its viaduct the whole way
+    for (let u = t; u < t2; u += 2) expect(Math.abs(trainAt(f, ride, u, 0).pose.z - f.metro.z)).toBeLessThan(2);
+    // stepping off sets you on open ground by the station
+    const ex = stationExit(f, other!);
+    const solid = l.colliders.some((c) => (c.type === 'circle' ? Math.hypot(c.x - ex.x, c.z - ex.z) < c.hw + 0.8 : Math.abs(c.x - ex.x) < c.hw + 0.8 && Math.abs(c.z - ex.z) < c.hd + 0.8));
+    expect(solid).toBe(false);
+  });
+});

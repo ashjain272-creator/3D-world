@@ -380,15 +380,29 @@ function metro(out: DistrictData, add: Add, f: CityFeatures, r: (k: number) => n
     }
     return local.pieces;
   };
-  const stops = m.stations.map((sx) => sx - (m.x0 + 10));
-  for (const [i, tz] of [[0, -1.1], [1, 1.1]] as const) {
-    const route: P2[] = [
-      [m.x0 + 10, m.z + tz],
-      [m.x1 - 10, m.z + tz],
-    ];
-    out.movers!.push({ pieces: train(), pose: shuttle(route, stops, 16, 9, i * 0.37, y + 0.2) });
-  }
+  // (drawn movers are placed relative to the ground, so no ground height here)
+  for (const i of [0, 1] as const) out.movers!.push({ pieces: train(), pose: metroTrain(f, i) });
   void r;
+  void y;
+}
+
+/** Height of the metro's track above the ground. */
+export const METRO_Y = 6;
+
+/**
+ * The timetable of the city metro's train `i` (0 or 1, one per track): where it is at time t,
+ * stopping at every station. Shared by the drawn trains and by riders, so they agree. `y0` is
+ * added to the height when given (riders want absolute heights; the drawn trains do not).
+ */
+export function metroTrain(f: CityFeatures, i: 0 | 1, y0 = 0): (t: number) => import('./movers').Pose {
+  const m = f.metro;
+  const tz = i === 0 ? -1.1 : 1.1;
+  const route: P2[] = [
+    [m.x0 + 10, m.z + tz],
+    [m.x1 - 10, m.z + tz],
+  ];
+  const stops = m.stations.map((sx) => sx - (m.x0 + 10));
+  return shuttle(route, stops, 16, 9, i * 0.37, y0 + METRO_Y + 0.2);
 }
 
 // ───────────────────────── Gated estates, compounds ─────────────────────────

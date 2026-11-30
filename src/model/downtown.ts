@@ -1,7 +1,8 @@
 import { type Kit, rng } from './kit';
 import { type P2, edges, WHITE } from './buildings';
 import { person, tree } from './site';
-import { bistro, diner, fineDining, hotel, motorDealer, prestigeShowroom, usedCarLot } from './venues';
+import { hotel } from './venues';
+import { bistro, diner, fineDining } from './dining';
 
 /**
  * A Dubai-style downtown in the manner of a sales model: a supertall needle on a Y-shaped plan
@@ -98,9 +99,6 @@ export function buildDowntown(k: Kit, opts: { interiors?: boolean } = {}) {
   if (open) {
     const lot = (x: number, z: number) => empty.some((e) => e.x === x && e.z === z);
     const venues: [number, number, (k: Kit, x: number, z: number) => void][] = [
-      [507, -327, prestigeShowroom],
-      [631, -327, motorDealer],
-      [507, -389, usedCarLot],
       [569, 107, fineDining],
       [631, -17, hotel],
       [321, -327, bistro],

@@ -14,8 +14,14 @@ import { GARB, HAIR_COLORS, SKIN_TONES, type Outfit } from './humanoid';
  * - chef: whites and a toque.
  * - doorman: a hotel livery with gold trim and a cap.
  * - sales: a dealership's sharp dark suit with a company tie.
+ * - maitre: the head waiter's dinner jacket and bow tie; sommelier: a black waistcoat over a
+ *   white shirt with a long black apron; bartender: a waistcoat and bow tie; host: a black suit.
+ * - diner: the roadside diner's pastel dress or shirt, a short white apron and a little cap.
+ *
+ * Fine-dining waiters wear the ivory mess jacket (white jacket, black bow tie, black trousers)
+ * or the black waistcoat with a long white apron. `tray` adds a carried tray with cloches.
  */
-export type Role = 'business' | 'smart' | 'casual' | 'worker' | 'waiter' | 'waiterFine' | 'chef' | 'doorman' | 'sales';
+export type Role = 'business' | 'smart' | 'casual' | 'worker' | 'waiter' | 'waiterFine' | 'chef' | 'doorman' | 'sales' | 'maitre' | 'sommelier' | 'bartender' | 'diner' | 'host';
 
 const SUITS = ['#2a2d33', '#1f2a44', '#16171a', '#55585e', '#3a3028', '#8a8c90', '#26324e'];
 const SUIT_SHIRTS = ['#f6f6f4', '#f6f6f4', '#dce8f6', '#f4e8ec', '#f6f6f4'];
@@ -28,7 +34,13 @@ const WORK = ['#4a4a40', '#3a3a3e', '#5a4a3a', '#2e3a4a'];
 const HIVIS = ['#ff7a1a', '#d8ff2a', '#ffb81a'];
 const LIVERY = ['#6a1424', '#1a2a4a', '#2a3a2a'];
 
-export function wear(role: Role, r: () => number): Outfit {
+export function wear(role: Role, r: () => number, tray = false): Outfit {
+  const o = dressFor(role, r);
+  if (tray) o.garb = (o.garb ?? 0) | GARB.tray;
+  return o;
+}
+
+function dressFor(role: Role, r: () => number): Outfit {
   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const shade = (hex: string, l = 0.04) => new THREE.Color(hex).offsetHSL((r() - 0.5) * 0.01, (r() - 0.5) * 0.05, (r() - 0.5) * l);
   const longHair = r() < 0.42;
@@ -54,10 +66,29 @@ export function wear(role: Role, r: () => number): Outfit {
     }
     case 'worker':
       return { ...base, shirt: shade(pick(WORK)), pants: shade(pick(WORK)), jacket: shade(pick(HIVIS), 0.02), accent: shade(pick(['#f4f4f2', '#ff7a1a', '#1e3c6e'])), garb: GARB.vest | (r() < 0.7 ? GARB.cap : 0) };
-    case 'waiter':
-      return { ...base, shirt: new THREE.Color('#141416'), pants: new THREE.Color('#121214'), accent: new THREE.Color('#1a1a1c'), garb: GARB.apron };
+    case 'waiter': {
+      // the bistro: a white shirt, a black waistcoat, a long white apron (or all black)
+      const black = r() < 0.4;
+      return { ...base, shirt: new THREE.Color(black ? '#141416' : '#f6f6f2'), pants: new THREE.Color('#121214'), jacket: new THREE.Color('#141416'), accent: new THREE.Color(black ? '#1a1a1c' : '#f4f2ec'), garb: GARB.apron | (black ? 0 : GARB.vest | GARB.bowtie | GARB.shirtV) };
+    }
     case 'waiterFine':
+      // the ivory mess jacket with a black bow tie, or the waistcoat with a long white apron
+      if (r() < 0.6) return { ...base, shirt: new THREE.Color('#f8f8f6'), pants: new THREE.Color('#0e0e10'), jacket: new THREE.Color('#efeadf'), accent: new THREE.Color('#121214'), garb: GARB.jacket | GARB.shirtV | GARB.bowtie };
       return { ...base, shirt: new THREE.Color('#f8f8f6'), pants: new THREE.Color('#111113'), jacket: new THREE.Color('#121214'), accent: new THREE.Color('#f4f2ec'), garb: GARB.vest | GARB.shirtV | GARB.bowtie | GARB.apron };
+    case 'maitre':
+      return { ...base, shirt: new THREE.Color('#fafaf8'), pants: new THREE.Color('#0c0c0e'), jacket: new THREE.Color('#0e0e10'), accent: new THREE.Color('#0a0a0c'), garb: GARB.jacket | GARB.shirtV | GARB.bowtie };
+    case 'host':
+      return { ...base, shirt: new THREE.Color('#141416'), pants: new THREE.Color('#121214'), jacket: new THREE.Color('#16171a'), accent: new THREE.Color('#16171a'), garb: GARB.jacket | GARB.shirtV | (base.longHair && r() < 0.6 ? GARB.skirt : 0) };
+    case 'sommelier':
+      return { ...base, shirt: new THREE.Color('#f8f8f6'), pants: new THREE.Color('#111113'), jacket: new THREE.Color('#121214'), accent: new THREE.Color('#121214'), garb: GARB.vest | GARB.shirtV | GARB.tie | GARB.apron };
+    case 'bartender':
+      return { ...base, shirt: new THREE.Color(r() < 0.5 ? '#f8f8f6' : '#16171a'), pants: new THREE.Color('#111113'), jacket: new THREE.Color('#2a1a14'), accent: new THREE.Color('#121214'), garb: GARB.vest | GARB.shirtV | GARB.bowtie };
+    case 'diner': {
+      // the roadside diner: a pastel uniform, a short white apron, a little cap
+      const c = pick(['#f4b8c8', '#a8d8e8', '#f8e4a0', '#c8e8c0']);
+      const dress = base.longHair && r() < 0.8;
+      return { ...base, shirt: new THREE.Color(c), pants: dress ? base.skin.clone().multiplyScalar(0.85) : new THREE.Color('#2a2a2e'), jacket: new THREE.Color(c), accent: new THREE.Color('#f8f8f4'), garb: GARB.apron | GARB.cap | (dress ? GARB.skirt : 0) };
+    }
     case 'chef':
       return { ...base, shirt: new THREE.Color('#f4f4f2'), pants: new THREE.Color('#2a2a2e'), jacket: new THREE.Color('#f6f6f4'), accent: new THREE.Color('#f4f4f2'), garb: GARB.jacket | GARB.chefHat, longHair: false };
     case 'doorman': {

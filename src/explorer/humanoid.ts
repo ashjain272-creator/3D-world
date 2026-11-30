@@ -8,14 +8,16 @@ import { env } from './env';
  * geometry can be dressed per person, and a limb id so the vertex shader can
  * swing arms and legs in a walk cycle.
  */
-export const PART = { shirt: 0, pants: 1, skin: 2, hair: 3, shoes: 4, jacket: 5, shirtV: 6, tie: 7, bowtie: 8, vest: 9, apron: 10, chefHat: 11, cap: 12, skirt: 13, trim: 14, forearm: 15 } as const;
+export const PART = { shirt: 0, pants: 1, skin: 2, hair: 3, shoes: 4, jacket: 5, shirtV: 6, tie: 7, bowtie: 8, vest: 9, apron: 10, chefHat: 11, cap: 12, skirt: 13, trim: 14, forearm: 15, tray: 16 } as const;
 
 /**
  * Garments worn over the body, each shown or hidden per person by a bit in the outfit's mask (bit
  * = part - 5): a tailored jacket, the shirt's V between the lapels, a tie, a bow tie, a waistcoat
- * or work vest, an apron, a chef's toque, a cap, a skirt, and gold trim (buttons and epaulettes).
+ * or work vest, an apron, a chef's toque, a cap, a skirt, and gold trim (buttons and epaulettes);
+ * and a waiter's tray (with cloches), carried on the right forearm (bit 2048: part 16 has no
+ * garment of its own between, so its bit skips one).
  */
-export const GARB = { jacket: 1, shirtV: 2, tie: 4, bowtie: 8, vest: 16, apron: 32, chefHat: 64, cap: 128, skirt: 256, trim: 512 } as const;
+export const GARB = { jacket: 1, shirtV: 2, tie: 4, bowtie: 8, vest: 16, apron: 32, chefHat: 64, cap: 128, skirt: 256, trim: 512, tray: 2048 } as const;
 export const LIMB = { none: 0, legL: 1, legR: 2, armL: 3, armR: 4, longHair: 5 } as const;
 
 function tag(g: THREE.BufferGeometry, part: number, limb: number): THREE.BufferGeometry {
@@ -25,6 +27,16 @@ function tag(g: THREE.BufferGeometry, part: number, limb: number): THREE.BufferG
   geo.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(n).fill(part), 1));
   geo.setAttribute('aLimb', new THREE.Float32BufferAttribute(new Array(n).fill(limb), 1));
   return geo;
+}
+
+/** The right arm's carrying pose: the upper arm a little forward, the forearm level. */
+const TRAY_POSE = { shoulder: -0.2, elbow: -1.35 };
+
+/** Undo the arm's pose (shoulder pivot 1.46 m, elbow 1.17 m, turns about x) for a point placed in it. */
+function unposeArm(shoulder: number, elbow: number): THREE.Matrix4 {
+  const about = (y: number, a: number) => new THREE.Matrix4().makeTranslation(0, y, 0).multiply(new THREE.Matrix4().makeRotationX(a)).multiply(new THREE.Matrix4().makeTranslation(0, -y, 0));
+  // posed = S(shoulder) · E(elbow) · rest, so rest = E⁻¹ · S⁻¹ · posed
+  return about(1.17, -elbow).multiply(about(1.46, -shoulder));
 }
 
 let cached: THREE.BufferGeometry | null = null;
@@ -40,7 +52,9 @@ export function humanoidGeometry(low = false): THREE.BufferGeometry {
     const leg = side < 0 ? LIMB.legL : LIMB.legR;
     const arm = side < 0 ? LIMB.armL : LIMB.armR;
     // leg: thigh to ankle, slightly tapered, plus a shoe
-    parts.push(tag(new THREE.CylinderGeometry(0.085, 0.105, 0.86, seg).translate(side * 0.105, 0.52, 0), PART.pants, leg));
+    // (thigh and shin apart, so the knee can bend when sitting)
+    parts.push(tag(new THREE.CylinderGeometry(0.095, 0.105, 0.45, seg).translate(side * 0.105, 0.725, 0), PART.pants, leg));
+    parts.push(tag(new THREE.CylinderGeometry(0.085, 0.095, 0.4, seg).translate(side * 0.105, 0.29, 0), PART.pants, leg));
     parts.push(tag(new THREE.BoxGeometry(0.12, 0.09, 0.26).translate(side * 0.105, 0.045, 0.04), PART.shoes, leg));
     // arm: sleeve from the shoulder, forearm, and a hand
     parts.push(tag(new THREE.CylinderGeometry(0.058, 0.05, 0.3, seg).translate(side * 0.245, 1.32, 0), PART.shirt, arm));
@@ -61,7 +75,15 @@ export function humanoidGeometry(low = false): THREE.BufferGeometry {
   // tailored jacket: a shell over the torso and shoulders, with a skirt of cloth over the hips
   parts.push(tag(new THREE.CylinderGeometry(0.214, 0.18, 0.54, seg).scale(1, 1, 0.66).translate(0, 1.26, 0), PART.jacket, LIMB.none));
   parts.push(tag(new THREE.SphereGeometry(0.212, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.07, 0.36, 0.67).translate(0, 1.52, 0), PART.jacket, LIMB.none));
-  parts.push(tag(new THREE.CylinderGeometry(0.198, 0.206, 0.27, seg).scale(1, 1, 0.68).translate(0, 0.97, 0), PART.jacket, LIMB.none));
+  parts.push(tag(new THREE.CylinderGeometry(0.212, 0.222, 0.27, seg).scale(1, 1, 0.74).translate(0, 0.97, 0), PART.jacket, LIMB.none));
+  // the jacket's sleeves: roomy shells over the arms, to the wrist
+  for (const side of [-1, 1]) {
+    const arm = side < 0 ? LIMB.armL : LIMB.armR;
+    parts.push(tag(new THREE.CylinderGeometry(0.07, 0.062, 0.31, seg).translate(side * 0.246, 1.32, 0), PART.jacket, arm));
+    parts.push(tag(new THREE.CylinderGeometry(0.06, 0.055, 0.27, seg).translate(side * 0.253, 1.04, 0.01), PART.jacket, arm));
+    // lapels, rolled back either side of the V
+    parts.push(tag(new THREE.BoxGeometry(0.06, 0.25, 0.014).rotateZ(side * 0.32).translate(side * 0.066, 1.405, 0.15), PART.jacket, LIMB.none));
+  }
   // the shirt showing in the V between the lapels
   parts.push(tag(new THREE.ConeGeometry(0.078, 0.25, 3).rotateX(Math.PI).scale(1, 1, 0.12).translate(0, 1.415, 0.142), PART.shirtV, LIMB.none));
   // a tie, knot and blade
@@ -72,7 +94,7 @@ export function humanoidGeometry(low = false): THREE.BufferGeometry {
   // a waistcoat (waiters) or work vest: a close shell over the torso, sleeves left bare
   parts.push(tag(new THREE.CylinderGeometry(0.207, 0.172, 0.46, seg).scale(1, 1, 0.645).translate(0, 1.25, 0), PART.vest, LIMB.none));
   // a long apron from the waist
-  parts.push(tag(new THREE.BoxGeometry(0.34, 0.6, 0.016).translate(0, 0.67, 0.128), PART.apron, LIMB.none));
+  parts.push(tag(new THREE.BoxGeometry(0.36, 0.72, 0.016).translate(0, 0.61, 0.13), PART.apron, LIMB.none));
   parts.push(tag(new THREE.BoxGeometry(0.36, 0.035, 0.22).translate(0, 0.985, 0), PART.apron, LIMB.none));
   // a chef's toque
   parts.push(tag(new THREE.CylinderGeometry(0.108, 0.1, 0.2, seg).translate(0, 1.95, 0), PART.chefHat, LIMB.none));
@@ -85,6 +107,20 @@ export function humanoidGeometry(low = false): THREE.BufferGeometry {
   // gold trim: epaulettes and a row of buttons
   for (const sd of [-1, 1]) parts.push(tag(new THREE.BoxGeometry(0.1, 0.022, 0.085).translate(sd * 0.2, 1.555, 0), PART.trim, LIMB.none));
   for (let k = 0; k < 4; k++) for (const sd of [-1, 1]) parts.push(tag(new THREE.BoxGeometry(0.022, 0.022, 0.01).translate(sd * 0.045, 1.18 + k * 0.08, 0.147), PART.trim, LIMB.none));
+  // a waiter's tray with two cloches, laid out where the carrying pose puts the right hand and
+  // stored in the resting pose (the shader bends the arm back up)
+  {
+    const tray = [
+      new THREE.CylinderGeometry(0.2, 0.2, 0.012, seg + 4).translate(0, 0.006, 0),
+      new THREE.SphereGeometry(0.075, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(-0.07, 0.012, 0.02),
+      new THREE.SphereGeometry(0.075, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0.07, 0.012, -0.03),
+    ].map((t) => {
+      // posed: on the palm, in front of the shoulder at elbow height
+      t.translate(0.255, 1.09, 0.33);
+      return t.applyMatrix4(unposeArm(TRAY_POSE.shoulder, TRAY_POSE.elbow));
+    });
+    for (const t of tray) parts.push(tag(t, PART.tray, LIMB.armR));
+  }
   const g = mergeGeometries(parts);
   g.computeVertexNormals();
   g.computeBoundingSphere();
@@ -145,13 +181,26 @@ else if (aLimb > 2.5 && aLimb < 3.5) { hAng = -hSw * 0.85; hPivot = 1.46; }
 else if (aLimb > 3.5 && aLimb < 4.5) { hAng = hSw * 0.85; hPivot = 1.46; }
 // idle people breathe and sway a little
 hAng += (1.0 - hAmp) * sin(uTime * 1.3 + walk.x) * 0.03 * step(2.5, aLimb) * step(aLimb, 4.5);
-// seated (cadence below zero): thighs forward, forearms on the table, now and then a bite or a
-// sip with the right hand; the whole figure drops so the hips rest on a 0.45 m seat
+// the knee and elbow: below the joint a limb turns again about it (shins and forearms)
+float hJoint = 0.0;
+float hJointY = aLimb < 2.5 ? 0.5 : 1.17;
+bool hBelow = aLimb > 0.5 && aLimb < 4.5 && position.y < (aLimb < 2.5 ? 0.495 : 1.18);
+// walking, the elbows soften a little
+if (aLimb > 2.5 && aLimb < 4.5) hJoint = -0.18 * hAmp;
+// carrying a tray: the right arm holds it level and does not swing
+bool hTray = mod(floor(garb / 2048.0), 2.0) > 0.5;
+if (hTray && aLimb > 3.5 && aLimb < 4.5) { hAng = ${TRAY_POSE.shoulder.toFixed(3)}; hJoint = ${TRAY_POSE.elbow.toFixed(3)}; }
+// seated (cadence below zero): thighs forward and shins down, the hips on a 0.45 m seat; upper
+// arms a little forward, forearms on the table; now and then a bite or a sip with the right hand
 float hSeat = step(walk.y, -0.5);
 if (hSeat > 0.5) {
-  if (aLimb > 0.5 && aLimb < 2.5) hAng = -1.5708;
-  else if (aLimb > 2.5 && aLimb < 3.5) hAng = -1.0;
-  else if (aLimb > 3.5 && aLimb < 4.5) hAng = -1.0 - max(0.0, sin(uTime * 0.9 + walk.x * 3.0)) * 0.45;
+  if (aLimb > 0.5 && aLimb < 2.5) { hAng = -1.5708; hJoint = 1.5708; }
+  else if (aLimb > 2.5 && aLimb < 3.5) { hAng = -0.5; hJoint = -1.2; }
+  else if (aLimb > 3.5 && aLimb < 4.5) { hAng = -0.5; hJoint = -1.2 - max(0.0, sin(uTime * 0.9 + walk.x * 3.0)) * 0.8; }
+}
+if (hBelow) {
+  float c = cos(hJoint), s = sin(hJoint);
+  objectNormal = vec3(objectNormal.x, c * objectNormal.y - s * objectNormal.z, s * objectNormal.y + c * objectNormal.z);
 }
 {
   float c = cos(hAng), s = sin(hAng);
@@ -161,16 +210,21 @@ vPart = aPart;
 // sleeves take the jacket's colour when a jacket is worn
 vec3 sleeveC = (aLimb > 2.5 && aLimb < 4.5 && hasJacket > 0.5) ? jacketC : shirtC;
 // a jacket's sleeves run to the wrist: the forearm (its own part, 15) takes the jacket's colour
-bool jacketArm = hasJacket > 0.5 && aPart > 14.5;
+bool jacketArm = hasJacket > 0.5 && aPart > 14.5 && aPart < 15.5;
 vPartCol = jacketArm ? jacketC : aPart < 0.5 ? sleeveC : aPart < 1.5 ? pantsC : aPart < 2.5 ? skinC : aPart < 3.5 ? hairC.rgb : aPart < 4.5 ? vec3(0.12, 0.1, 0.09)
   : aPart < 5.5 ? jacketC : aPart < 6.5 ? shirtC : aPart < 7.5 ? accentC : aPart < 8.5 ? vec3(0.04, 0.04, 0.05)
   : aPart < 9.5 ? jacketC : aPart < 10.5 ? accentC : aPart < 11.5 ? vec3(0.95, 0.95, 0.93) : aPart < 12.5 ? accentC
-  : aPart < 13.5 ? jacketC : aPart < 14.5 ? vec3(0.85, 0.65, 0.25) : skinC;
-vGarbShown = (aPart < 4.5 || aPart > 14.5) ? 1.0 : mod(floor(garb / exp2(aPart - 5.0)), 2.0);
+  : aPart < 13.5 ? jacketC : aPart < 14.5 ? vec3(0.85, 0.65, 0.25) : aPart < 15.5 ? skinC : vec3(0.78, 0.79, 0.81);
+vGarbShown = aPart > 15.5 ? (hTray ? 1.0 : 0.0) : (aPart < 4.5 || aPart > 14.5) ? 1.0 : mod(floor(garb / exp2(aPart - 5.0)), 2.0);
 `;
 
 const VERT_MOVE = /* glsl */ `
 #include <begin_vertex>
+if (hBelow) {
+  float c = cos(hJoint), s = sin(hJoint);
+  vec3 q = transformed - vec3(0.0, hJointY, 0.0);
+  transformed = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z) + vec3(0.0, hJointY, 0.0);
+}
 {
   float c = cos(hAng), s = sin(hAng);
   vec3 q = transformed - vec3(0.0, hPivot, 0.0);
@@ -204,13 +258,13 @@ function dress(m: THREE.MeshStandardMaterial, uniforms?: Record<string, THREE.IU
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // cloth reads matte, skin and hair a touch glossier
-        roughnessFactor = (vPart > 1.5 && vPart < 3.5) || vPart > 14.5 ? 0.55 : vPart > 13.5 ? 0.3 : vPart > 6.5 && vPart < 8.5 ? 0.45 : 0.85;`,
+        roughnessFactor = vPart > 15.5 ? 0.25 : (vPart > 1.5 && vPart < 3.5) || vPart > 14.5 ? 0.55 : vPart > 13.5 ? 0.3 : vPart > 6.5 && vPart < 8.5 ? 0.45 : 0.85;`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
         // gold trim shines
-        metalnessFactor = vPart > 13.5 && vPart < 14.5 ? 0.8 : metalnessFactor;`,
+        metalnessFactor = (vPart > 13.5 && vPart < 14.5) || vPart > 15.5 ? 0.85 : metalnessFactor;`,
       );
   };
 }

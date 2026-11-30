@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { nightUniform } from './night';
+import { BRAND_MODELS, BRAND_POOLS, BRAND_SHARE } from './carBrands';
 
 /**
  * Car models. Each kind is built from its side profile: a lower body extruded across the car's
@@ -16,12 +17,13 @@ import { nightUniform } from './night';
  * Convention: the car's front is +z, the ground y = 0, centred on the origin.
  */
 
-export const PART = { paint: 0, glass: 1, trim: 2, chrome: 3, head: 4, tail: 5, tyre: 6, rim: 7, seat: 8, cabin: 9, plate: 10, sign: 11, amber: 12, grille: 13, cargo: 14 } as const;
+export const PART = { paint: 0, glass: 1, trim: 2, chrome: 3, head: 4, tail: 5, tyre: 6, rim: 7, seat: 8, cabin: 9, plate: 10, sign: 11, amber: 12, grille: 13, cargo: 14, custom: 15 } as const;
 
-export type CarKind = 'hatch' | 'sedan' | 'electric' | 'suv' | 'coupe' | 'pickup' | 'van' | 'taxi' | 'luxSedan' | 'luxSuv' | 'gt' | 'super' | 'bus' | 'truck';
-export type CarTier = 'economy' | 'mid' | 'premium' | 'luxury' | 'super' | 'service';
+/** A generic kind (hatch, sedan … truck) or a brand model (see BRAND_MODELS), e.g. 'lambo-revuelto'. */
+export type CarKind = string;
+export type CarTier = 'economy' | 'mid' | 'premium' | 'luxury' | 'super' | 'hyper' | 'service';
 
-interface Spec {
+export interface CarSpec {
   tier: CarTier;
   name: string;
   /** Length, width, overhangs front and rear, wheel radius and tyre width. */
@@ -45,9 +47,36 @@ interface Spec {
   /** Glasshouse width as a share of the body's. */
   inset: number;
   doors: 2 | 4 | 0;
-  grille: 'small' | 'wide' | 'chrome' | 'none' | 'bus';
-  lamps: 'round' | 'slim' | 'bar';
-  wing?: boolean;
+  grille: 'small' | 'wide' | 'chrome' | 'none' | 'bus' | 'kidney' | 'kidneyTall' | 'pantheon' | 'horseshoe' | 'star' | 'pana' | 'pinstripe' | 'matrix' | 'shield' | 'mesh' | 'band' | 'slats';
+  lamps: 'round' | 'slim' | 'bar' | 'Y' | 'quad' | 'roundBig';
+  /** Tail lamps, when not the default for the lamps above. */
+  tails?: 'Y' | 'ring2' | 'slimBar' | 'quad' | 'oval';
+  /** A big rear wing (true), a swan-neck race wing, a ducktail lip or a small active spoiler. */
+  wing?: boolean | 'swan' | 'duck' | 'small';
+  brand?: string;
+  model?: string;
+  /** Paint choices for this model (else by tier). */
+  paints?: [string, number][];
+  /** A second colour over the upper body (a coachline two-tone, or a carbon top). */
+  tone?: string;
+  /** Bugatti's sweeping C on the flank. */
+  cline?: string;
+  /** A roof air scoop; louvred vents on the bonnet. */
+  scoop?: boolean;
+  vents?: boolean;
+  /** A spare wheel on the tailgate; slab sides with no taper. */
+  spare?: boolean;
+  boxy?: boolean;
+  /** Exhausts in the middle of the tail, high up; or side pipes ahead of the rear wheels. */
+  exhaustStyle?: 'center' | 'side';
+  rim?: string;
+  caliper?: string;
+  spokes?: number;
+  /** A mascot on the bonnet; a coloured badge on the nose. */
+  ornament?: boolean;
+  badge?: string;
+  /** An open roadster (windscreen and roll hoops, no roof). */
+  open?: boolean;
   rails?: boolean;
   bed?: number;
   cargo?: number;
@@ -58,7 +87,7 @@ interface Spec {
   exhaust: 0 | 1 | 2 | 4;
 }
 
-export const CAR_SPECS: Record<CarKind, Spec> = {
+export const CAR_SPECS: Record<CarKind, CarSpec> = {
   hatch: { tier: 'economy', name: 'Hatchback', L: 4.0, W: 1.76, fo: 0.82, ro: 0.62, wr: 0.31, tw: 0.2, clr: 0.16, nose: 0.68, belt: 0.92, tail: 0.95, roof: 1.48, hood: 0.95, deck: 0, ws: 0.72, rg: 0.28, inset: 0.86, doors: 4, grille: 'small', lamps: 'round', exhaust: 1 },
   sedan: { tier: 'mid', name: 'Saloon', L: 4.75, W: 1.83, fo: 0.92, ro: 1.0, wr: 0.33, tw: 0.22, clr: 0.16, nose: 0.7, belt: 0.93, tail: 0.98, roof: 1.45, hood: 1.25, deck: 0.82, ws: 0.72, rg: 0.62, inset: 0.86, doors: 4, grille: 'wide', lamps: 'slim', exhaust: 1 },
   electric: { tier: 'premium', name: 'Electric saloon', L: 4.85, W: 1.9, fo: 0.88, ro: 1.0, wr: 0.34, tw: 0.24, clr: 0.14, nose: 0.62, belt: 0.88, tail: 0.94, roof: 1.42, hood: 1.15, deck: 0.45, ws: 0.92, rg: 1.05, inset: 0.86, doors: 4, grille: 'none', lamps: 'bar', sunroof: true, exhaust: 0 },
@@ -75,7 +104,20 @@ export const CAR_SPECS: Record<CarKind, Spec> = {
   truck: { tier: 'service', name: 'Box truck', L: 7.4, W: 2.35, fo: 1.15, ro: 1.6, wr: 0.5, tw: 0.3, clr: 0.4, nose: 1.25, belt: 1.45, tail: 1.45, roof: 2.6, hood: 0.7, deck: 0, ws: 0.4, rg: 0.05, inset: 0.96, doors: 2, grille: 'wide', lamps: 'round', cargo: 4.8, exhaust: 1 },
 };
 
+// the makers' models, each built on a generic kind with its own proportions and signatures
+for (const [id, m] of Object.entries(BRAND_MODELS)) {
+  const { base, ...rest } = m;
+  CAR_SPECS[id] = { ...CAR_SPECS[base], wing: false, intakes: CAR_SPECS[base].intakes, ...rest, name: `${m.brand} ${m.model}` };
+}
+
 export const CAR_KINDS = Object.keys(CAR_SPECS) as CarKind[];
+
+/** On the road, a generic top-tier pick is now and then a maker's car (see BRAND_POOLS). */
+export function brandFor(kind: CarKind, r: () => number): CarKind {
+  const pool = BRAND_POOLS[kind];
+  if (!pool || r() > (BRAND_SHARE[kind] ?? 0)) return kind;
+  return weighted(pool, r);
+}
 
 // ── building blocks ─────────────────────────────────────────────────────────────────────────
 
@@ -86,8 +128,11 @@ class Builder {
   glass: THREE.BufferGeometry[] = [];
   /** Shapes the body in plan (narrower at nose and tail); not applied to the wheels. */
   deform: ((p: THREE.Vector3) => void) | null = null;
+  /** Two-tone paint: body faces where this holds take the second colour. */
+  tone: { test: (x: number, y: number, z: number) => boolean; col: THREE.Color } | null = null;
   constructor(private splitGlass: boolean) {}
-  push(g: THREE.BufferGeometry, part: number) {
+  /** Add a piece; `col` gives a custom-coloured part (PART.custom) its colour. */
+  push(g: THREE.BufferGeometry, part: number, col?: string) {
     const ng = g.index ? g.toNonIndexed() : g;
     if (ng !== g) g.dispose();
     if (this.deform) {
@@ -104,24 +149,54 @@ class Builder {
     ng.deleteAttribute('uv2');
     if (!ng.getAttribute('normal')) ng.computeVertexNormals();
     const n = ng.getAttribute('position').count;
-    ng.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
+    const partA = new Float32Array(n).fill(part);
+    const colA = new Float32Array(n * 3).fill(1);
+    if (col) {
+      const c = new THREE.Color(col);
+      for (let i = 0; i < n; i++) colA.set([c.r, c.g, c.b], i * 3);
+    }
+    if (part === PART.paint && this.tone) {
+      // per triangle, so the line between the two colours is clean
+      const pos = ng.getAttribute('position') as THREE.BufferAttribute;
+      const t = this.tone;
+      for (let i = 0; i + 2 < n; i += 3) {
+        const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+        const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+        const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+        if (!t.test(cx, cy, cz)) continue;
+        for (let j = i; j < i + 3; j++) {
+          partA[j] = PART.custom;
+          colA.set([t.col.r, t.col.g, t.col.b], j * 3);
+        }
+      }
+    }
+    ng.setAttribute('aPart', new THREE.Float32BufferAttribute(partA, 1));
+    ng.setAttribute('aCol', new THREE.Float32BufferAttribute(colA, 3));
     (part === PART.glass && this.splitGlass ? this.glass : this.parts).push(ng);
   }
   /** A box centred at (x, y, z), optionally turned about x (pitch) then y. */
-  box(part: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, pitch = 0, yaw = 0, roll = 0) {
+  box(part: number, x: number, y: number, z: number, sx: number, sy: number, sz: number, pitch = 0, yaw = 0, roll = 0, col?: string) {
     const g = new THREE.BoxGeometry(sx, sy, sz);
     if (roll) g.rotateZ(roll);
     if (pitch) g.rotateX(pitch);
     if (yaw) g.rotateY(yaw);
     g.translate(x, y, z);
-    this.push(g, part);
+    this.push(g, part, col);
   }
-  cyl(part: number, r: number, len: number, seg: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', r2 = r) {
+  cyl(part: number, r: number, len: number, seg: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', r2 = r, col?: string) {
     const g = new THREE.CylinderGeometry(r, r2, len, seg);
     if (axis === 'x') g.rotateZ(Math.PI / 2);
     if (axis === 'z') g.rotateX(Math.PI / 2);
     g.translate(x, y, z);
-    this.push(g, part);
+    this.push(g, part, col);
+  }
+  /** A thin bar from (x, ya, za) to (x, yb, zb), in the side plane at lateral x. */
+  bar(part: number, x: number, ya: number, za: number, yb: number, zb: number, w: number, d: number, col?: string) {
+    const len = Math.hypot(yb - ya, zb - za);
+    const g = new THREE.BoxGeometry(w, d, len);
+    g.rotateX(Math.atan2(-(yb - ya), zb - za));
+    g.translate(x, (ya + yb) / 2, (za + zb) / 2);
+    this.push(g, part, col);
   }
   /** A side profile (s along the car, y up) extruded across `width`, centred at lateral x0. */
   profile(part: number, pts: P2[], width: number, x0: number, bevel: number, seg: number) {
@@ -163,7 +238,7 @@ class Builder {
 }
 
 /** The lower body's side profile, rear bottom first, anticlockwise, with the wheel arches cut out. */
-function lowerProfile(s: Spec, detail: number): P2[] {
+function lowerProfile(s: CarSpec, detail: number): P2[] {
   const F = s.L / 2;
   const R = -s.L / 2;
   const sf = F - s.fo;
@@ -174,7 +249,7 @@ function lowerProfile(s: Spec, detail: number): P2[] {
     const k = Math.max(-0.99, Math.min(0.99, (s.clr - s.wr) / ar));
     const a0 = Math.PI - Math.asin(k);
     const a1 = Math.asin(k);
-    const n = detail ? 12 : 5;
+    const n = detail > 1 ? 22 : detail ? 12 : 5;
     for (let i = 0; i <= n; i++) {
       const a = a0 + (a1 - a0) * (i / n);
       out.push([c + Math.cos(a) * ar, s.wr + Math.sin(a) * ar]);
@@ -213,9 +288,10 @@ export interface CarGeometry {
  * wheels, fewer small parts). `interior` adds seats, dashboard and steering wheel, and with it
  * the glass comes as its own geometry to draw see-through.
  */
-export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false): CarGeometry {
-  const s = CAR_SPECS[kind];
+export function carGeometry(kind: CarKind, detail: 0 | 1 | 2 = 1, interior = false): CarGeometry {
+  const s = CAR_SPECS[kind] ?? CAR_SPECS.sedan;
   const b = new Builder(interior);
+  const fine = detail > 1;
   const F = s.L / 2;
   const R = -s.L / 2;
   const sf = F - s.fo;
@@ -223,10 +299,10 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
   const ar = s.wr + 0.09;
   const hw = s.W / 2;
   const bev = detail ? Math.min(0.14, s.W * 0.065) : 0;
-  const bseg = detail ? 3 : 0;
+  const bseg = fine ? 5 : detail ? 3 : 0;
   // in plan the body narrows past the wheels towards the nose and the tail, and the flanks lean
   // in a little under the windows (cars are not boxes); buses and trucks stay square
-  const boxy = kind === 'bus' || kind === 'truck';
+  const boxy = kind === 'bus' || kind === 'truck' || !!s.boxy;
   const z0f = sf + s.wr * 0.6;
   const z0r = sr - s.wr * 0.6;
   b.deform = boxy
@@ -240,6 +316,11 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
         p.x *= k;
       };
 
+  // two-tone: the upper body above the shoulder in the second colour
+  if (s.tone) {
+    const line = s.belt - 0.06;
+    b.tone = { test: (_x, y) => y > line, col: new THREE.Color(s.tone) };
+  }
   // ── lower body ──
   b.profile(PART.paint, lowerProfile(s, detail), s.W, 0, bev, bseg);
   const side = hw + bev * 0.05;
@@ -259,16 +340,39 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
   const gb = s.belt + 0.02;
   const gt = s.roof - 0.04;
   const sideGlass: P2[] = [[uC(gb), gb], [uA(gb), gb], [uA(gt), gt], [uC(gt), gt]];
-  for (const sx of [-1, 1]) b.profile(PART.glass, sideGlass, 0.03, sx * (chw - 0.02), 0, 0);
-  b.slab(PART.glass, A[0], A[1], cw - 0.06, 0.03, 0);
-  b.slab(PART.glass, C[0], C[1], cw - 0.06, 0.03, 0);
-  // the roof, with a slight crown
   const roofLen = rf - rb;
-  b.box(PART.paint, 0, s.roof + 0.03, (rf + rb) / 2, cw + 0.03, 0.07, roofLen + 0.06);
-  if (detail) b.box(PART.paint, 0, s.roof + 0.075, (rf + rb) / 2, cw - 0.3, 0.03, roofLen - 0.2);
+  const tone = b.tone;
+  if (s.open) {
+    // a roadster: a low windscreen in a frame, and a hump behind each seat
+    const top = s.belt + (s.roof - s.belt) * 0.62;
+    const wt: P2 = [wsS + (rf - wsS) * 0.62, top];
+    b.slab(PART.glass, A[0], wt, cw - 0.06, 0.03, 0);
+    b.slab(PART.trim, [wt[0] - 0.02, wt[1]], [wt[0] + 0.02, wt[1] + 0.02], cw, 0.04, 0);
+    for (const sx of [-1, 1]) {
+      b.slab(PART.trim, A[0], wt, 0.05, 0.05, 0.01, sx * (chw - 0.02));
+      const hump = new THREE.SphereGeometry(0.26, fine ? 16 : 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 2.4);
+      hump.translate(sx * cw * 0.24, s.belt, cS + 0.55);
+      b.push(hump, PART.paint);
+    }
+  } else {
+    for (const sx of [-1, 1]) b.profile(PART.glass, sideGlass, 0.03, sx * (chw - 0.02), 0, 0);
+    b.slab(PART.glass, A[0], A[1], cw - 0.06, 0.03, 0);
+    b.slab(PART.glass, C[0], C[1], cw - 0.06, 0.03, 0);
+    // the roof, with a slight crown (in the second colour on a two-tone)
+    if (tone) b.tone = { test: () => true, col: tone.col };
+    b.box(PART.paint, 0, s.roof + 0.03, (rf + rb) / 2, cw + 0.03, 0.07, roofLen + 0.06);
+    if (detail) b.box(PART.paint, 0, s.roof + 0.075, (rf + rb) / 2, cw - 0.3, 0.03, roofLen - 0.2);
+    if (s.scoop) {
+      // the roof scoop feeding the engine, with its dark mouth
+      b.box(PART.paint, 0, s.roof + 0.1, rb + roofLen * 0.3, 0.34, 0.16, roofLen * 0.55);
+      b.box(PART.grille, 0, s.roof + 0.12, rb + roofLen * 0.3 + roofLen * 0.275, 0.26, 0.1, 0.02);
+    }
+    b.tone = tone;
+  }
   // pillars: A, B (and more on a bus), C
   const pw = kind === 'bus' ? 0.12 : 0.085;
-  for (const sx of [-1, 1]) {
+  if (tone) b.tone = { test: () => true, col: tone.col };
+  for (const sx of s.open ? [] : [-1, 1]) {
     const px = sx * (chw + 0.005);
     b.slab(PART.paint, [A[0][0] + 0.02, A[0][1]], [A[1][0] + 0.01, A[1][1]], 0.07, pw, 0.01, px);
     b.slab(PART.paint, [C[0][0] - 0.05, C[0][1]], [C[1][0] - 0.06, C[1][1]], 0.07, s.rg < 0.3 ? 0.22 : 0.14, 0.01, px);
@@ -286,7 +390,8 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
       b.slab(s.chromeTrim ? PART.chrome : PART.trim, [uC(gb) - 0.05, gb - 0.005], [uA(gb), gb - 0.005], 0.06, 0.03, 0, sx * (chw + 0.02));
     }
   }
-  if (s.sunroof && detail) b.box(PART.glass, 0, s.roof + 0.072, (rf + rb) / 2 + roofLen * 0.12, cw * 0.62, 0.02, roofLen * 0.42);
+  b.tone = tone;
+  if (s.sunroof && detail && !s.open) b.box(PART.glass, 0, s.roof + 0.072, (rf + rb) / 2 + roofLen * 0.12, cw * 0.62, 0.02, roofLen * 0.42);
 
   // ── lamps ──
   const lampY = s.nose - 0.1;
@@ -301,6 +406,18 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
       b.box(PART.trim, lx, lampY, F - 0.1, 0.54, 0.12, 0.28, hoodSlope);
       b.box(PART.head, lx + sx * 0.04, lampY + 0.005, F - 0.085, 0.38, 0.07, 0.28, hoodSlope);
       if (detail) b.box(PART.head, lx - sx * 0.03, lampY - 0.045, F - 0.09, 0.44, 0.015, 0.27, hoodSlope);
+    } else if (s.lamps === 'Y') {
+      // a dark slit with a Y of light in it
+      b.box(PART.trim, lx, lampY, F - 0.1, 0.52, 0.1, 0.26, hoodSlope);
+      b.box(PART.head, lx + sx * 0.06, lampY + 0.01, F - 0.085, 0.022, 0.09, 0.26, hoodSlope);
+      for (const k of [-1, 1]) b.box(PART.head, lx + sx * 0.06 - sx * 0.07, lampY + 0.01 + k * 0.03, F - 0.085, 0.13, 0.018, 0.26, hoodSlope, 0, k * 0.45 * sx);
+    } else if (s.lamps === 'quad') {
+      b.box(PART.trim, lx, lampY, F - 0.1, 0.42, 0.13, 0.26, hoodSlope);
+      for (const a of [-1, 1]) for (const c of [-1, 1]) b.box(PART.head, lx + a * 0.08, lampY + c * 0.03, F - 0.085, 0.09, 0.035, 0.26, hoodSlope);
+    } else if (s.lamps === 'roundBig') {
+      b.cyl(PART.chrome, 0.11, 0.1, fine ? 24 : 12, lx + sx * 0.04, lampY + 0.02, F - 0.09, 'z');
+      b.cyl(PART.head, 0.095, 0.1, fine ? 24 : 12, lx + sx * 0.04, lampY + 0.02, F - 0.08, 'z');
+      if (detail) b.box(PART.head, lx + sx * 0.04, lampY + 0.02, F - 0.024, 0.13, 0.012, 0.02);
     } else {
       b.box(PART.trim, lx, lampY + 0.01, F - 0.08, 0.46, 0.1, 0.22, hoodSlope);
       b.box(PART.head, lx, lampY + 0.01, F - 0.065, 0.4, 0.05, 0.22, hoodSlope);
@@ -309,15 +426,28 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
     if (detail) b.box(PART.amber, sx * (hw - 0.12), s.clr + (s.nose - s.clr) * 0.5, F - 0.08, 0.1, 0.06, 0.12);
     // tail lamps
     const ty = s.tail - (s.cargo ? 0.4 : 0.13);
-    if (s.lamps === 'bar' && !s.cargo) b.box(PART.tail, sx * (hw - 0.3), ty, R + 0.05, 0.5, 0.08, 0.12);
+    const tseg = fine ? 20 : 10;
+    if (s.tails === 'ring2') for (const o of [0.22, 0.42]) {
+      b.cyl(PART.trim, 0.08, 0.06, tseg, sx * (hw - o), ty, R + 0.03, 'z');
+      b.cyl(PART.tail, 0.065, 0.06, tseg, sx * (hw - o), ty, R + 0.015, 'z');
+    }
+    else if (s.tails === 'Y') {
+      b.box(PART.tail, sx * (hw - 0.3), ty + 0.01, R + 0.04, 0.025, 0.12, 0.1);
+      for (const k of [-1, 1]) b.box(PART.tail, sx * (hw - 0.3) + sx * 0.07, ty + 0.01 + k * 0.04, R + 0.04, 0.16, 0.022, 0.1, 0, 0, -k * 0.45 * sx);
+    } else if (s.tails === 'quad') for (const a of [0.24, 0.4]) for (const c of [-1, 1]) b.cyl(PART.tail, 0.045, 0.06, tseg, sx * (hw - a), ty + c * 0.045, R + 0.02, 'z');
+    else if (s.tails === 'oval') {
+      b.cyl(PART.tail, 0.09, 0.06, tseg, sx * (hw - 0.27), ty, R + 0.02, 'z');
+    } else if (s.tails === 'slimBar') b.box(PART.tail, sx * (hw - 0.3), ty + 0.04, R + 0.045, 0.5, 0.05, 0.1);
+    else if (s.lamps === 'bar' && !s.cargo) b.box(PART.tail, sx * (hw - 0.3), ty, R + 0.05, 0.5, 0.08, 0.12);
     else b.box(PART.tail, sx * (hw - 0.24), kind === 'bus' ? 0.95 : ty, R + 0.04, s.cargo || kind === 'bus' ? 0.16 : 0.42, s.cargo || kind === 'bus' ? 0.32 : 0.14, 0.12);
-    if (detail && s.lamps !== 'bar') b.box(PART.amber, sx * (hw - 0.24), (kind === 'bus' ? 0.95 : ty) - 0.12, R + 0.03, 0.2, 0.05, 0.1);
+    if (detail && s.lamps !== 'bar' && !s.tails) b.box(PART.amber, sx * (hw - 0.24), (kind === 'bus' ? 0.95 : ty) - 0.12, R + 0.03, 0.2, 0.05, 0.1);
   }
   if (s.lamps === 'bar') {
     // a light strip across the nose and the tail
     b.box(PART.head, 0, lampY + 0.04, F - 0.11, s.W - 0.5, 0.025, 0.12, hoodSlope);
-    b.box(PART.tail, 0, s.tail - 0.13, R + 0.035, s.W - 0.45, 0.04, 0.08);
+    if (!s.tails || s.tails === 'slimBar') b.box(PART.tail, 0, s.tail - 0.13, R + 0.035, s.W - 0.45, 0.04, 0.08);
   }
+  if (s.tails === 'slimBar') b.box(PART.tail, 0, s.tail - 0.09, R + 0.04, s.W - 0.5, 0.03, 0.08);
 
   // ── grille, intakes and bumpers ──
   const gY = s.clr + (s.nose - s.clr) * 0.6;
@@ -331,7 +461,96 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
     b.box(PART.grille, 0, gY + 0.02, F - 0.01, gw, gh, 0.08);
     if (detail) for (let i = -3; i <= 3; i++) b.box(PART.chrome, (i / 3.5) * (gw / 2), gY + 0.02, F + 0.03, 0.018, gh, 0.02);
   }
-  if (s.grille === 'bus') {
+  const G = s.grille;
+  const fh = s.nose - s.clr;
+  const frame = (w: number, h: number, y: number, part: number = PART.chrome, t = 0.035) => {
+    b.box(part, 0, y + h / 2 + t / 2, F - 0.02, w + 2 * t, t, 0.08);
+    b.box(part, 0, y - h / 2 - t / 2, F - 0.02, w + 2 * t, t, 0.08);
+    for (const sx of [-1, 1]) b.box(part, sx * (w / 2 + t / 2), y, F - 0.02, t, h, 0.08);
+  };
+  if (G === 'kidney' || G === 'kidneyTall') {
+    // BMW's twin kidneys, chrome-edged, with slats
+    const kw = s.W * (G === 'kidneyTall' ? 0.13 : 0.16);
+    const kh = G === 'kidneyTall' ? fh * 0.6 : gH * 1.05;
+    const ky = G === 'kidneyTall' ? s.clr + fh * 0.52 : gY + 0.02;
+    for (const sx of [-1, 1]) {
+      const cx = sx * (kw / 2 + 0.03);
+      b.box(PART.chrome, cx, ky, F - 0.03, kw + 0.05, kh + 0.05, 0.07);
+      b.box(PART.grille, cx, ky, F - 0.01, kw, kh, 0.07);
+      if (detail) for (let i = -2; i <= 2; i++) b.box(PART.chrome, cx + i * (kw / 5.5), ky, F + 0.025, 0.012, kh * 0.94, 0.012);
+    }
+  }
+  if (G === 'pantheon') {
+    // the Pantheon grille: tall chrome vanes under a pediment
+    const gw = s.W * 0.3;
+    const gh = fh * 0.66;
+    const gy = s.clr + fh * 0.5;
+    b.box(PART.chrome, 0, gy, F - 0.04, gw + 0.08, gh + 0.06, 0.12);
+    b.box(PART.grille, 0, gy, F + 0.01, gw, gh, 0.06);
+    for (let i = 0; i <= (fine ? 16 : detail ? 10 : 0); i++) b.box(PART.chrome, -gw / 2 + (gw * i) / (fine ? 16 : 10), gy, F + 0.05, 0.016, gh, 0.03);
+    b.box(PART.chrome, 0, gy + gh / 2 + 0.05, F - 0.02, gw + 0.14, 0.05, 0.16);
+  }
+  if (G === 'horseshoe') {
+    // Bugatti's horseshoe: a chrome loop round a dark mesh, the red oval badge above
+    const gw = 0.44;
+    const gh = fh * 0.55;
+    const gy = s.clr + fh * 0.48;
+    b.box(PART.grille, 0, gy, F - 0.01, gw, gh, 0.08);
+    for (const sx of [-1, 1]) b.box(PART.chrome, sx * (gw / 2 + 0.015), gy + 0.02, F + 0.01, 0.03, gh * 0.85, 0.06);
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI + (i / 4) * Math.PI;
+      b.box(PART.chrome, Math.cos(a) * gw * 0.42, gy - gh * 0.35 + Math.sin(a) * gh * 0.2, F + 0.01, 0.12, 0.03, 0.06, 0, 0, a + Math.PI / 2);
+    }
+    b.box(PART.custom, 0, gy + gh / 2 + 0.04, F + 0.01, 0.12, 0.05, 0.03, 0, 0, 0, '#c8101a');
+  }
+  if (G === 'star' || G === 'slats' || G === 'pana') {
+    // Mercedes: a chrome-framed grille with the star at its heart (slatted on the AMG and G)
+    const gw = s.W * (G === 'star' ? 0.48 : G === 'pana' ? 0.42 : 0.36);
+    const gh = gH * (G === 'star' ? 1.1 : 1.45);
+    b.box(PART.grille, 0, gY, F - 0.01, gw, gh, 0.08);
+    frame(gw, gh, gY);
+    if (G === 'pana') for (let i = 0; i <= 12; i++) b.box(PART.chrome, -gw / 2 + (gw * i) / 12, gY, F + 0.03, 0.014, gh, 0.02);
+    else for (const k of G === 'slats' ? [-1, 0, 1] : [0]) b.box(PART.chrome, 0, gY + k * gh * 0.3, F + 0.03, gw, 0.022, 0.02);
+    b.cyl(PART.chrome, 0.1, 0.03, fine ? 28 : 14, 0, gY, F + 0.045, 'z');
+    b.cyl(PART.trim, 0.075, 0.03, fine ? 28 : 14, 0, gY, F + 0.05, 'z');
+  }
+  if (G === 'pinstripe') {
+    // the Maybach grille: fine vertical chrome bars
+    const gw = s.W * 0.36;
+    const gh = gH * 1.6;
+    b.box(PART.grille, 0, gY + 0.03, F - 0.01, gw, gh, 0.08);
+    frame(gw, gh, gY + 0.03, PART.chrome, 0.04);
+    for (let i = 0; i <= (detail ? 18 : 6); i++) b.box(PART.chrome, -gw / 2 + (gw * i) / (detail ? 18 : 6), gY + 0.03, F + 0.03, 0.01, gh, 0.02);
+  }
+  if (G === 'matrix') {
+    // Bentley's matrix grille: a chrome surround and a lattice of chrome diamonds
+    const gw = s.W * 0.44;
+    const gh = gH * 1.5;
+    b.box(PART.grille, 0, gY + 0.02, F - 0.01, gw, gh, 0.08);
+    frame(gw, gh, gY + 0.02, PART.chrome, 0.045);
+    if (detail) for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) b.box(PART.chrome, -gw / 2 + (gw * (i + 0.5)) / 7, gY + 0.02 - gh / 2 + (gh * (j + 0.5)) / 4, F + 0.03, 0.03, 0.03, 0.02, 0, 0, Math.PI / 4);
+  }
+  if (G === 'shield') {
+    // Aston Martin's broad grille with horizontal vanes
+    const gw = s.W * 0.56;
+    const gh = gH * 1.3;
+    b.box(PART.grille, 0, gY, F - 0.01, gw, gh, 0.08);
+    frame(gw, gh, gY, PART.trim, 0.03);
+    for (let k = 0; k < (detail ? 6 : 2); k++) b.box(PART.chrome, 0, gY - gh / 2 + (gh * (k + 0.5)) / (detail ? 6 : 2), F + 0.03, gw * 0.96, 0.014, 0.02);
+  }
+  if (G === 'mesh') b.box(PART.grille, 0, gY - 0.02, F - 0.01, s.W * 0.66, gH * 1.25, 0.08);
+  if (G === 'band') {
+    // a black band across the nose with the lamps in it (the 12Cilindri)
+    b.box(PART.grille, 0, lampY + 0.01, F - 0.06, s.W * 0.9, 0.14, 0.2, hoodSlope);
+    b.box(PART.grille, 0, gY - 0.05, F - 0.01, s.W * 0.5, gH * 0.8, 0.08);
+  }
+  if (s.badge) b.cyl(PART.custom, 0.04, 0.02, 12, 0, s.nose - 0.06, F - 0.02, 'z', 0.04, s.badge);
+  if (s.ornament) {
+    // a mascot on the bonnet, just behind the grille
+    b.box(PART.chrome, 0, s.nose + 0.02, F - 0.14, 0.03, 0.06, 0.06);
+    b.box(PART.chrome, 0, s.nose + 0.08, F - 0.12, 0.08, 0.05, 0.03, -0.4);
+  }
+  if (G === 'bus') {
     b.box(PART.grille, 0, s.clr + 0.35, F - 0.01, s.W * 0.6, 0.2, 0.06);
     // the destination sign above the windscreen
     b.box(PART.sign, 0, s.roof - 0.18, F + 0.01, s.W * 0.7, 0.24, 0.05);
@@ -357,10 +576,23 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
   }
   // exhausts
   const ex = s.exhaust;
-  for (let i = 0; i < ex; i++) {
-    const x = ex === 1 ? hw * 0.55 : ex === 2 ? (i ? 1 : -1) * hw * 0.6 : (i < 2 ? -1 : 1) * (hw * 0.55 + (i % 2) * 0.13);
-    b.cyl(PART.chrome, 0.045, 0.16, detail ? 10 : 5, x, s.clr + 0.06, R + 0.02, 'z');
-  }
+  if (s.exhaustStyle === 'center') {
+    // pipes grouped high in the middle of the tail (Pagani's four, a Lamborghini's hexagon)
+    const ey = Math.max(s.clr + 0.18, s.tail - 0.3);
+    b.box(PART.grille, 0, ey, R + 0.05, 0.12 + ex * 0.08, 0.2, 0.06);
+    for (let i = 0; i < ex; i++) {
+      const x = ex === 1 ? 0 : ex === 2 ? (i ? 1 : -1) * 0.07 : (i % 2 ? 1 : -1) * 0.065;
+      const y = ex === 4 ? ey + (i < 2 ? 0.05 : -0.05) : ey;
+      b.cyl(PART.chrome, ex === 1 ? 0.075 : 0.045, 0.14, fine ? 16 : 8, x, y, R + 0.02, 'z');
+    }
+  } else if (s.exhaustStyle === 'side') {
+    // side pipes ahead of the rear wheels (the G)
+    for (const sx of [-1, 1]) for (const o of [0, 0.12]) b.cyl(PART.chrome, 0.04, 0.14, fine ? 12 : 6, sx * (hw + 0.03), s.clr + 0.08, sr + ar + 0.12 + o, 'x');
+  } else
+    for (let i = 0; i < ex; i++) {
+      const x = ex === 1 ? hw * 0.55 : ex === 2 ? (i ? 1 : -1) * hw * 0.6 : (i < 2 ? -1 : 1) * (hw * 0.55 + (i % 2) * 0.13);
+      b.cyl(PART.chrome, 0.045, 0.16, fine ? 16 : detail ? 10 : 5, x, s.clr + 0.06, R + 0.02, 'z');
+    }
 
   // ── sides: skirts, door seams, handles, mirrors ──
   for (const sx of [-1, 1]) {
@@ -410,12 +642,47 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
   }
 
   // ── kind-specific pieces ──
-  if (s.wing) {
+  if (s.wing === true) {
     const wz = R + 0.28;
     b.box(PART.trim, 0, s.tail + 0.26, wz, s.W - 0.2, 0.035, 0.32, -0.08);
     for (const sx of [-1, 1]) b.box(PART.trim, sx * 0.55, s.tail + 0.13, wz + 0.04, 0.04, 0.25, 0.1);
-    // engine cover louvres behind the glass
-    if (detail) for (let i = 0; i < 4; i++) b.box(PART.trim, 0, s.tail + 0.005 + i * 0.008, R + 0.6 + i * 0.13, cw * 0.55, 0.012, 0.05);
+  } else if (s.wing === 'swan') {
+    // a race wing hung from swan necks, with endplates
+    const wz = R + 0.22;
+    const wy = s.tail + 0.5;
+    b.box(PART.custom, 0, wy, wz, s.W - 0.08, 0.04, 0.42, -0.12, 0, 0, '#1c1d20');
+    for (const sx of [-1, 1]) {
+      b.box(PART.custom, sx * (s.W / 2 - 0.05), wy - 0.06, wz, 0.02, 0.24, 0.5, 0, 0, 0, '#1c1d20');
+      b.bar(PART.custom, sx * 0.42, s.tail, wz + 0.55, wy + 0.04, wz + 0.05, 0.03, 0.08, '#1c1d20');
+      b.bar(PART.custom, sx * 0.42, wy + 0.04, wz + 0.05, wy + 0.02, wz - 0.05, 0.03, 0.06, '#1c1d20');
+    }
+  } else if (s.wing === 'duck') {
+    b.box(PART.paint, 0, s.tail + 0.03, R + 0.16, s.W - 0.4, 0.04, 0.26, -0.3);
+  } else if (s.wing === 'small') {
+    b.box(PART.custom, 0, s.tail + 0.08, R + 0.22, s.W - 0.5, 0.025, 0.26, -0.15, 0, 0, '#1c1d20');
+  }
+  // engine cover louvres behind the glass on the mid-engined cars
+  if ((s.tier === 'super' || s.tier === 'hyper') && detail) for (let i = 0; i < (fine ? 7 : 4); i++) b.box(PART.trim, 0, s.tail + 0.005 + i * 0.008, R + 0.55 + i * (fine ? 0.08 : 0.13), cw * 0.55, 0.012, 0.04);
+  if (s.vents) for (const sx of [-1, 1]) b.box(PART.grille, sx * 0.3, s.nose + (s.belt - s.nose) * 0.35 + 0.01, F - s.hood * 0.35, 0.34, 0.02, 0.36, hoodSlope);
+  if (s.cline) {
+    // Bugatti's C: a chrome arc on each flank, sweeping back from the A-pillar and down to the sill
+    const sc = (uC(gb) + uA(gb)) / 2 + 0.25;
+    const yc = (s.belt + s.clr) / 2 + 0.06;
+    const ry = (s.belt - s.clr) / 2 + 0.04;
+    const rz = ry * 1.9;
+    const n = fine ? 18 : 9;
+    for (const sx of [-1, 1])
+      for (let i = 0; i < n; i++) {
+        const a0 = 1.25 + (i / n) * (2 * Math.PI - 2.5);
+        const a1 = 1.25 + ((i + 1) / n) * (2 * Math.PI - 2.5);
+        b.bar(PART.custom, sx * (side + 0.01), yc + Math.sin(a0) * ry, sc + Math.cos(a0) * rz, yc + Math.sin(a1) * ry, sc + Math.cos(a1) * rz, 0.03, 0.05, s.cline);
+      }
+  }
+  if (s.spare) {
+    // the spare wheel on the tailgate, under a cover
+    b.cyl(PART.tyre, 0.36, 0.22, fine ? 28 : 14, 0, s.belt + 0.08, R - 0.1, 'z');
+    b.cyl(PART.custom, 0.3, 0.24, fine ? 28 : 14, 0, s.belt + 0.08, R - 0.1, 'z', 0.3, '#1a1a1c');
+    b.cyl(PART.chrome, 0.07, 0.25, 12, 0, s.belt + 0.08, R - 0.1, 'z');
   }
   if (s.rails) for (const sx of [-1, 1]) b.box(s.chromeTrim ? PART.chrome : PART.trim, sx * (chw - 0.12), s.roof + 0.1, (rf + rb) / 2, 0.05, 0.05, roofLen * 0.85);
   if (kind === 'taxi') {
@@ -453,7 +720,7 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
   }
 
   // ── wheels: tyre, a dark dish, a rim lip, spokes and a hub cap ──
-  const wseg = detail ? 18 : 8;
+  const wseg = fine ? 32 : detail ? 18 : 8;
   const deform = b.deform;
   b.deform = null;
   for (const z of [sf, sr])
@@ -467,28 +734,32 @@ export function carGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false):
         continue;
       }
       b.cyl(PART.trim, s.wr * 0.7, 0.02, wseg, out + sx * 0.002, s.wr, z, 'x');
+      const rimPart = s.rim ? PART.custom : PART.rim;
       if (!detail) {
-        b.cyl(PART.rim, s.wr * 0.6, 0.025, 8, out + sx * 0.008, s.wr, z, 'x');
+        b.cyl(rimPart, s.wr * 0.6, 0.025, 8, out + sx * 0.008, s.wr, z, 'x', s.wr * 0.6, s.rim);
         continue;
       }
-      const lip = new THREE.TorusGeometry(s.wr * 0.68, 0.028, 4, 20);
+      // a drilled brake disc behind the spokes
+      if (fine) b.cyl(PART.chrome, s.wr * 0.56, 0.02, wseg, out - sx * 0.01, s.wr, z, 'x');
+      const lip = new THREE.TorusGeometry(s.wr * 0.68, 0.028, fine ? 6 : 4, fine ? 36 : 20);
       lip.rotateY(Math.PI / 2);
       lip.translate(out + sx * 0.012, s.wr, z);
-      b.push(lip, PART.rim);
-      const spokes = s.tier === 'super' || s.tier === 'luxury' ? 10 : s.tier === 'premium' ? 7 : 5;
+      b.push(lip, rimPart, s.rim);
+      const spokes = s.spokes ?? (s.tier === 'super' || s.tier === 'hyper' || s.tier === 'luxury' ? 10 : s.tier === 'premium' ? 7 : 5);
       for (let i = 0; i < spokes; i++) {
         const a = (i / spokes) * Math.PI * 2;
         const rr = s.wr * 0.36;
-        b.box(PART.rim, out + sx * 0.012, s.wr + Math.sin(a) * rr, z + Math.cos(a) * rr, 0.025, spokes > 7 ? 0.035 : 0.06, s.wr * 0.66, -a);
+        b.box(rimPart, out + sx * 0.012, s.wr + Math.sin(a) * rr, z + Math.cos(a) * rr, 0.025, spokes > 7 ? 0.035 : 0.06, s.wr * 0.66, -a, 0, 0, s.rim);
       }
-      b.cyl(PART.chrome, s.wr * 0.13, 0.04, 10, out + sx * 0.02, s.wr, z, 'x');
-      // a brake calliper peeking through (red on the sporty ones)
-      b.box(s.tier === 'super' || kind === 'gt' ? PART.tail : PART.trim, out - sx * 0.03, s.wr + s.wr * 0.38, z - s.wr * 0.25 * Math.sign(z || 1), 0.04, 0.12, 0.16);
+      b.cyl(PART.chrome, s.wr * 0.13, 0.04, fine ? 16 : 10, out + sx * 0.02, s.wr, z, 'x');
+      // a brake calliper peeking through (red on the sporty ones, the maker's colour where it has one)
+      const cal = s.caliper ?? (s.tier === 'super' || s.tier === 'hyper' || kind === 'gt' ? '#c8101a' : '#2a2a2e');
+      b.box(PART.custom, out - sx * 0.03, s.wr + s.wr * 0.38, z - s.wr * 0.25 * Math.sign(z || 1), 0.04, 0.12, 0.16, 0, 0, 0, cal);
     }
 
   b.deform = deform;
-  // ── an interior, for cars seen through clear glass ──
-  if (interior) {
+  // ── an interior, for cars seen through clear glass (and open ones) ──
+  if (interior || s.open) {
     // seats scaled to the cabin's headroom (a supercar's are low)
     const hh = s.roof - s.belt;
     const fy = s.belt - 0.3 - Math.max(0, 0.5 - hh) * 0.3;
@@ -543,20 +814,22 @@ function carShader(m: THREE.MeshStandardMaterial, key: string) {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uNight = nightUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aPart;\nvarying float vPart;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = aPart;');
+      .replace('#include <common>', '#include <common>\nattribute float aPart;\nattribute vec3 aCol;\nvarying float vPart;\nvarying vec3 vCol;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = aPart;\nvCol = aCol;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying float vPart;\n${PART_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vPart > 0.5) diffuseColor.rgb = carPartCol(vPart);')
+      .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying float vPart;\nvarying vec3 vCol;\n${PART_GLSL}`)
+      // paint: the instance colour times the baked colour (white, or the paint of a car on show);
+      // custom parts (two-tone tops, coloured callipers and badges): the baked colour itself
+      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vPart < 0.5) diffuseColor.rgb *= vCol; else if (vPart > 14.5) diffuseColor.rgb = vCol; else diffuseColor.rgb = carPartCol(vPart);')
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = vPart < 0.5 ? 0.22 : vPart < 1.5 ? 0.04 : vPart < 2.5 ? 0.6 : vPart < 3.5 ? 0.12 : vPart < 5.5 ? 0.15 : vPart < 6.5 ? 0.92 : vPart < 7.5 ? 0.28 : vPart < 9.5 ? 0.7 : 0.5;`,
+        roughnessFactor = vPart < 0.5 || vPart > 14.5 ? 0.22 : vPart < 1.5 ? 0.04 : vPart < 2.5 ? 0.6 : vPart < 3.5 ? 0.12 : vPart < 5.5 ? 0.15 : vPart < 6.5 ? 0.92 : vPart < 7.5 ? 0.28 : vPart < 9.5 ? 0.7 : 0.5;`,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = vPart < 0.5 ? 0.55 : vPart < 1.5 ? 0.85 : (vPart > 2.5 && vPart < 3.5) ? 1.0 : (vPart > 6.5 && vPart < 7.5) ? 0.9 : 0.05;`,
+        metalnessFactor = vPart < 0.5 || vPart > 14.5 ? 0.55 : vPart < 1.5 ? 0.85 : (vPart > 2.5 && vPart < 3.5) ? 1.0 : (vPart > 6.5 && vPart < 7.5) ? 0.9 : 0.05;`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -590,6 +863,7 @@ const PAINTS: Record<CarTier, [string, number][]> = {
   mid: [['#f0f0ee', 3.5], ['#16171a', 3], ['#a8acb2', 2.5], ['#4a4e56', 2], ['#1e2e52', 1.4], ['#8a1418', 1], ['#6a5240', 0.6]],
   premium: [['#0e0f12', 3.5], ['#f4f4f0', 3], ['#5a5e66', 2], ['#18284a', 1.5], ['#c0c4c8', 1.5], ['#5a1420', 0.8], ['#2a4a6a', 0.6]],
   luxury: [['#08090b', 5], ['#f6f4ee', 3], ['#b4b6ba', 1.6], ['#3a3c40', 1.4], ['#141c34', 1.2], ['#c8b490', 0.8], ['#1a3028', 0.6], ['#4a1018', 0.4]],
+  hyper: [['#0c0c10', 2], ['#1a4ab0', 2], ['#c8c8cc', 1.5], ['#f4f4f2', 1.5], ['#ff6a00', 1], ['#c8101a', 1], ['#1c1d20', 1.2]],
   super: [['#c8101a', 3], ['#f0c000', 2], ['#ff6a00', 1.4], ['#f4f4f2', 1.4], ['#0c0c0e', 1.6], ['#1a4ab0', 1.2], ['#6ac81a', 0.6], ['#5a5e62', 0.8], ['#6a2a8a', 0.3]],
   service: [['#f4f4f2', 5], ['#b8bcc0', 1.5], ['#1c1d20', 1], ['#2a4a8a', 0.6], ['#9a1c20', 0.4]],
 };
@@ -608,7 +882,8 @@ function weighted<T>(list: [T, number][], r: () => number): T {
 export function paintFor(kind: CarKind, r: () => number): THREE.Color {
   if (kind === 'taxi') return new THREE.Color('#e8bc2a');
   if (kind === 'bus') return new THREE.Color(r() < 0.5 ? '#b81e2a' : '#1e5a9a');
-  const c = new THREE.Color(weighted(PAINTS[CAR_SPECS[kind].tier], r));
+  const sp = CAR_SPECS[kind] ?? CAR_SPECS.sedan;
+  const c = new THREE.Color(weighted(sp.paints ?? PAINTS[sp.tier], r));
   return c.offsetHSL(0, 0, (r() - 0.5) * 0.03);
 }
 
@@ -634,7 +909,7 @@ export function pickCar(area: string, r: () => number): CarKind {
 
 /** Built geometries, shared by every user (the traffic, the estates, the showrooms). */
 const cache = new Map<string, CarGeometry>();
-export function sharedCarGeometry(kind: CarKind, detail: 0 | 1 = 1, interior = false): CarGeometry {
+export function sharedCarGeometry(kind: CarKind, detail: 0 | 1 | 2 = 1, interior = false): CarGeometry {
   const key = `${kind}-${detail}-${interior ? 'i' : ''}`;
   let g = cache.get(key);
   if (!g) {
@@ -702,4 +977,20 @@ export function seeded(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * A car on show, baked: the full model with its interior, its paint written into the geometry
+ * and placed by `m`, so every car in a showroom can be merged into one mesh (and its glass into
+ * another) and drawn in two calls.
+ */
+export function bakedCar(kind: CarKind, paint: THREE.Color, m: THREE.Matrix4): CarGeometry {
+  const g = sharedCarGeometry(kind, 2, true);
+  const body = g.body.clone();
+  const part = body.getAttribute('aPart') as THREE.BufferAttribute;
+  const col = body.getAttribute('aCol') as THREE.BufferAttribute;
+  for (let i = 0; i < part.count; i++) if (part.getX(i) < 0.5) col.setXYZ(i, paint.r, paint.g, paint.b);
+  body.applyMatrix4(m);
+  const glass = g.glass ? g.glass.clone().applyMatrix4(m) : null;
+  return { body, glass };
 }

@@ -40,7 +40,7 @@ export class Kit {
    */
   humans: { x: number; y: number; z: number; yaw: number; mix: string; role?: string; seed: number; sit?: boolean }[] | null = null;
   /** In the game: people walking a path back and forth (waiters between kitchen and tables, browsers in a showroom). */
-  walkers: { path: [number, number][]; y: number; mix: string; role?: string; seed: number; speed: number }[] | null = null;
+  walkers: { path: [number, number][]; y: number; mix: string; role?: string; seed: number; speed: number; tray?: boolean }[] | null = null;
   /**
    * In the game, cars are drawn as detailed models: `car()` then lists them here (front along +x
    * at yaw 0, the kind of area deciding which car) instead of adding model blocks.

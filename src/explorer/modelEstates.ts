@@ -51,7 +51,7 @@ export function buildEstates(sites: EstateSite[], y0 = 0): Estates | null {
     else buildDowntown(kit, { interiors: true });
     const movers = site.kind === 'residences' ? residencesMotion() : downtownMotion();
     // people walking set paths in the venues (waiters, browsers)
-    for (const w of kit.walkers) movers.push({ pieces: [], human: { mix: w.mix, seed: w.seed, role: w.role }, pose: stroll(w.path, w.y, w.speed, (w.seed % 1000) / 1000) });
+    for (const w of kit.walkers) movers.push({ pieces: [], human: { mix: w.mix, seed: w.seed, role: w.role, tray: w.tray }, pose: stroll(w.path, w.y, w.speed, (w.seed % 1000) / 1000) });
     estates.push({ site, kit, movers });
     for (const c of kit.solids) colliders.push({ ...c, x: c.x + site.x, z: c.z + site.z, top: c.top === undefined ? undefined : y0 + c.top });
     for (const d of kit.decks) decks.push({ ...d, x: d.x + site.x, z: d.z + site.z, y: y0 + d.y });

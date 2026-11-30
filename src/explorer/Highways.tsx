@@ -5,7 +5,7 @@ import { Rng } from '../sim/rng';
 import { nightUniform } from './City';
 import { texturedMaterial } from './env';
 import { distanceScale } from './lod';
-import { CarFleet, type CarKind, carMaterial, paintFor, pickCar } from './carModels';
+import { CarFleet, type CarKind, brandFor, carMaterial, paintFor, pickCar } from './carModels';
 import { sampleRoad, type HighwayData, type Road } from './roadNetwork';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -292,8 +292,8 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
             const d = (k * gap + rng.range(0, Math.max(0, gap - 15) * 0.5)) % total;
             sampleRoad(road, d, p);
             const area = road.kind === 'street' ? (districtAt?.(p.x, p.z) ?? 'mixed') : 'mixed';
-            let kind = pickCar(area, r);
-            for (let t = 0; t < 6 && HEAVY.has(kind) && lane !== lanes - 1; t++) kind = pickCar(area, r);
+            let kind = brandFor(pickCar(area, r), r);
+            for (let t = 0; t < 6 && HEAVY.has(kind) && lane !== lanes - 1; t++) kind = brandFor(pickCar(area, r), r);
             if (HEAVY.has(kind) && lane !== lanes - 1) kind = 'sedan';
             out.push({ r: road, d, dir, lane, speed, kind, c: paintFor(kind, r) });
           }

@@ -10,7 +10,7 @@ import { type Estates, estatePlaces } from './modelEstates';
 import { playerCommands, playerState } from './explorerStore';
 import { humanoidGeometry, humanoidInstancedMaterial, type Outfit } from './humanoid';
 import { MIXES, type Role, roleFrom, wear } from './wardrobe';
-import { CarFleet, type CarKind, carGlassMaterial, carMaterial, paintFor, pickCar, seeded, sharedCarGeometry } from './carModels';
+import { CarFleet, type CarKind, bakedCar, brandFor, carGlassMaterial, carMaterial, paintFor, pickCar, seeded, sharedCarGeometry } from './carModels';
 
 /** Simpler stand-ins for round pieces seen from a distance (a tree's canopy, a dome, a column). */
 const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
@@ -214,9 +214,9 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     };
-    const outfit = (mix: string, seed: number, role?: string) => {
+    const outfit = (mix: string, seed: number, role?: string, tray = false) => {
       const r = rngOf(seed);
-      return wear((role as Role) ?? roleFrom(MIXES[mix] ?? MIXES.mixed, r), r);
+      return wear((role as Role) ?? roleFrom(MIXES[mix] ?? MIXES.mixed, r), r, tray);
     };
     const material = humanoidInstancedMaterial();
     const out: { standing: THREE.InstancedMesh | null; walking: { mesh: THREE.InstancedMesh; refs: { estate: number; mover: number }[] } | null; material: THREE.Material } = { standing: null, walking: null, material };
@@ -248,7 +248,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       e.movers.forEach((mv, mi) => {
         if (!mv.human) return;
         refs.push({ estate: ei, mover: mi });
-        wout.push(outfit(mv.human.mix, mv.human.seed, mv.human.role));
+        wout.push(outfit(mv.human.mix, mv.human.seed, mv.human.role, mv.human.tray));
       }),
     );
     if (refs.length) {
@@ -284,7 +284,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     for (const e of data.estates)
       for (const c of e.kit.cars ?? []) {
         const r = seeded(c.seed);
-        const kind = (c.kind as CarKind | undefined) ?? pickCar(c.area, r);
+        const kind = (c.kind as CarKind | undefined) ?? brandFor(pickCar(c.area, r), r);
         // kit cars face +x at yaw 0, the models +z: a quarter turn
         const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + c.x, y0 + c.y, e.site.z + c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw + Math.PI / 2), new THREE.Vector3(1, 1, 1));
         const key = `${kind}|${c.show ? 'show' : ''}`;
@@ -321,7 +321,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       e.movers.forEach((mv, mi) => {
         if (!mv.car) return;
         const r = seeded(mv.car.seed);
-        const kind = pickCar(mv.car.area, r);
+        const kind = brandFor(pickCar(mv.car.area, r), r);
         refs.push({ estate: ei, mover: mi, kind, c: paintFor(kind, r) });
         counts.set(kind, (counts.get(kind) ?? 0) + 1);
       }),

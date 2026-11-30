@@ -29,7 +29,7 @@ export interface MMover {
   pieces: MPiece[];
   pose: (t: number) => MPose;
   /** A walker: drawn as a dressed figure in the game, clothed for this kind of place. */
-  human?: { mix: string; seed: number; role?: string };
+  human?: { mix: string; seed: number; role?: string; tray?: boolean };
   /** A car: drawn as a detailed model in the game, the kind picked for this kind of area. */
   car?: { area: string; seed: number };
 }

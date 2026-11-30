@@ -307,14 +307,12 @@ describe('futuristic districts', () => {
         expect(free(dt2.x + sx - 115 + 4, sz + dt2.z - 17)).toBe(false);
         walk([[0, -60 + 32], [0, -60 + 14.2]], 'Needle lobby');
         // in through the doors of the showrooms, the restaurants and the hotel
-        walk([[507, -302], [507, -315], [502, -317]], 'prestige showroom');
-        walk([[623, -302], [631, -311], [631, -332]], 'car dealer');
         walk([[569, 132], [569, 121], [569, 116], [571.5, 116]], 'fine dining');
         walk([[631, 7], [631, -9], [631, -19]], 'hotel lobby');
-        walk([[321, -312], [321, -323], [321, -329]], 'bistro');
+        walk([[321, -312], [321, -323], [321, -325]], 'bistro');
         walk([[259, -374], [259, -387], [259, -393]], 'diner');
         // and each has its floor to stand on
-        for (const [vx, vz] of [[507, -327], [569, 107], [321, -330], [259, -395]]) expect(est.surface(dt2.x + vx, dt2.z + vz, 5)).toBeCloseTo(0.35, 2);
+        for (const [vx, vz] of [[569, 107], [321, -330], [259, -395]]) expect(est.surface(dt2.x + vx, dt2.z + vz, 5)).toBeCloseTo(0.35, 2);
         expect(est.lifts.length).toBe(1);
         const lift = est.lifts[0];
         expect(lift.b.y - lift.a.y).toBeGreaterThan(300);
@@ -960,10 +958,16 @@ describe('what people wear', () => {
     expect(cloths.size).toBeGreaterThan(3);
     expect(cloths.size).toBeLessThan(14);
     // uniforms
-    const fine = wear('waiterFine', r).garb!;
-    expect(fine & GARB.bowtie).toBeTruthy();
-    expect(fine & GARB.apron).toBeTruthy();
-    expect(fine & GARB.vest).toBeTruthy();
+    // fine-dining waiters: a bow tie, and either the mess jacket or the waistcoat with an apron
+    for (let i = 0; i < 20; i++) {
+      const fine = wear('waiterFine', r).garb!;
+      expect(fine & GARB.bowtie).toBeTruthy();
+      expect((fine & GARB.jacket) > 0 || ((fine & GARB.vest) > 0 && (fine & GARB.apron) > 0)).toBe(true);
+    }
+    expect(wear('maitre', r).garb! & GARB.jacket).toBeTruthy();
+    expect(wear('sommelier', r).garb! & GARB.apron).toBeTruthy();
+    expect(wear('diner', r).garb! & GARB.cap).toBeTruthy();
+    expect(wear('waiter', r, true).garb! & GARB.tray).toBeTruthy();
     expect(wear('chef', r).garb! & GARB.chefHat).toBeTruthy();
     expect(wear('doorman', r).garb! & GARB.trim).toBeTruthy();
     expect(wear('worker', r).garb! & GARB.vest).toBeTruthy();
@@ -1068,28 +1072,22 @@ describe('restaurants, showrooms and the hotel', () => {
     expect(aurum).toContain('doorman');
     const seated = people(569, 107).filter((p) => p.sit);
     expect(seated.length).toBeGreaterThan(25);
-    expect(seated.every((p) => p.role === 'business' || p.role === 'smart')).toBe(true);
+    expect(seated.filter((p) => p.role !== 'business' && p.role !== 'smart').length).toBeLessThanOrEqual(1); // (the pianist)
+    expect(seated.length).toBeGreaterThan(70);
+    expect(aurum).toContain('maitre');
+    expect(aurum).toContain('sommelier');
+    expect(k.walkers!.filter((w) => w.tray && near(w.path[0][0], w.path[0][1], 569, 107)).length).toBeGreaterThanOrEqual(3);
     expect(k.walkers!.filter((w) => w.role === 'waiterFine' && near(w.path[0][0], w.path[0][1], 569, 107)).length).toBeGreaterThanOrEqual(5);
     // the bistro and the diner: black-aproned waiters, everyday clothes at the tables
-    for (const [vx, vz] of [[321, -327], [259, -389]]) {
+    for (const [vx, vz, staff] of [[321, -327, 'waiter'], [259, -389, 'diner']] as const) {
       const rs = roles(vx, vz);
-      expect(rs.filter((r) => r === 'waiter').length).toBeGreaterThanOrEqual(3);
+      expect(rs.filter((r) => r === staff).length).toBeGreaterThanOrEqual(3);
       expect(rs).not.toContain('waiterFine');
       expect(people(vx, vz).filter((p) => p.sit).length).toBeGreaterThan(10);
     }
     // the hotel: doormen at the door, staff at reception
     expect(roles(631, -17).filter((r) => r === 'doorman').length).toBeGreaterThanOrEqual(3);
-    // the showrooms: cars on show (with their interiors), salespeople in suits; supercars only
-    // at the prestige showroom, everyday cars at the dealer and the used lot
-    const shown = (vx: number, vz: number) => k.cars!.filter((c) => near(c.x, c.z, vx, vz));
-    const prestige = shown(507, -327);
-    expect(prestige.filter((c) => c.show).length).toBeGreaterThanOrEqual(5);
-    expect(prestige.map((c) => c.kind)).toContain('super');
-    expect(roles(507, -327).filter((r) => r === 'sales').length).toBeGreaterThanOrEqual(3);
-    const everyday = [...shown(631, -327), ...shown(507, -389)].map((c) => c.kind);
-    expect(everyday.length).toBeGreaterThan(25);
-    expect(everyday).not.toContain('super');
-    expect(everyday).not.toContain('luxSedan');
+    // (the showrooms: see 'brand showrooms')
     // the demo builds none of it
     const demo = new Kit();
     buildDowntown(demo);

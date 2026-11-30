@@ -177,11 +177,14 @@ export function Crowd({ layout, t, population, quality, planetId }: { layout: La
     const camX = camera.position.x;
     const camZ = camera.position.z;
     const maxDist = quality === 'low' ? 110 : 180; // distance culling (LOD)
-    // spatial hash for separation steering
-    grid.clear();
+    // spatial hash for separation steering (only near the camera, where it can be seen); the
+    // cells' arrays are kept and emptied rather than made anew each frame
+    for (const cell of grid.values()) cell.length = 0;
+    const near2 = (maxDist + 12) * (maxDist + 12);
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
       if (a.threshold > density) continue;
+      if ((a.x - camX) ** 2 + (a.z - camZ) ** 2 > near2) continue;
       const key = Math.floor((a.x + a.ox) / CELL) * 4096 + Math.floor((a.z + a.oz) / CELL);
       const cell = grid.get(key);
       if (cell) cell.push(i);
@@ -215,6 +218,12 @@ export function Crowd({ layout, t, population, quality, planetId }: { layout: La
         a.x += (dx / d) * Math.min(d, a.speed * dt);
         a.z += (dz / d) * Math.min(d, a.speed * dt);
         moving = true;
+      }
+      // out of sight: walk on, but skip the steering and the drawing
+      if ((a.x + a.ox - camX) ** 2 + (a.z + a.oz - camZ) ** 2 > near2) {
+        b.setMatrixAt(i, hidden);
+        if (moving) a.face = Math.atan2(dx, dz);
+        continue;
       }
       // keep to one side of the street
       const lane = moving ? 2.2 * a.side : 0;

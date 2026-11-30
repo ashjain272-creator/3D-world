@@ -311,6 +311,15 @@ describe('futuristic districts', () => {
         walk([[631, 7], [631, -9], [631, -19]], 'hotel lobby');
         walk([[321, -312], [321, -323], [321, -325]], 'bistro');
         walk([[259, -374], [259, -387], [259, -393]], 'diner');
+        // and in through the door of each maker's showroom, round the car out front
+        const { STRIP } = await import('../src/model/showrooms');
+        for (const st of STRIP)
+          for (const i of [0, 1]) {
+            const sx = st.lot[0] + (i ? 10.25 : -10.25);
+            const lz = st.lot[1];
+            walk([[sx + 4.5, lz + 21], [sx + 4.5, lz + 10.5], [sx, lz + 9.5], [sx, lz + 6.5]], `${st.brands[i]} showroom`);
+            expect(est.surface(dt2.x + sx, dt2.z + lz - 8, 5)).toBeCloseTo(0.35, 2);
+          }
         // and each has its floor to stand on
         for (const [vx, vz] of [[569, 107], [321, -330], [259, -395]]) expect(est.surface(dt2.x + vx, dt2.z + vz, 5)).toBeCloseTo(0.35, 2);
         expect(est.lifts.length).toBe(1);
@@ -327,7 +336,7 @@ describe('futuristic districts', () => {
       const { estatePlaces } = await import('../src/explorer/modelEstates');
       const places = estatePlaces(sites);
       expect(places.map((p) => p.name).slice(0, 3)).toEqual(town ? ['The Residences'] : ['The Residences', 'Downtown Lake', 'The Needle']);
-      if (!town) expect(places.map((p) => p.name)).toEqual(expect.arrayContaining(['Meridian Prestige', 'Velo Motors', 'Aurum', 'Café Lune', 'Route 9 Diner', 'The Grand Meridian']));
+      if (!town) expect(places.map((p) => p.name)).toEqual(expect.arrayContaining(['Aurum', 'Café Lune', 'Route 9 Diner', 'The Grand Meridian', 'Lamborghini', 'Bugatti', 'Koenigsegg', 'Ferrari', 'McLaren', 'Pagani', 'Rolls-Royce', 'Bentley', 'Mercedes-Benz', 'BMW', 'Porsche', 'Aston Martin']));
       const solid = (x: number, z: number) => [...est.colliders, ...l.colliders].some((c) => (c.type === 'circle' ? Math.hypot(c.x - x, c.z - z) < c.hw + 1 : Math.abs(c.x - x) < c.hw + 1 && Math.abs(c.z - z) < c.hd + 1));
       for (const p of places) {
         expect(solid(p.spawn.x, p.spawn.z), p.name).toBe(false);
@@ -1092,5 +1101,64 @@ describe('restaurants, showrooms and the hotel', () => {
     const demo = new Kit();
     buildDowntown(demo);
     expect(demo.count).toBeLessThan(k.count);
+  });
+});
+
+describe('brand showrooms', () => {
+  it('shows every model of every maker, staffed, in its own showroom', async () => {
+    const { Kit } = await import('../src/model/kit');
+    const { buildDowntown } = await import('../src/model/downtown');
+    const { BRANDS, BRAND_MODELS } = await import('../src/explorer/carBrands');
+    const { CAR_SPECS } = await import('../src/explorer/carModels');
+    const { STRIP } = await import('../src/model/showrooms');
+    const k = new Kit();
+    k.moving = new Kit();
+    k.humans = [];
+    k.cars = [];
+    k.walkers = [];
+    buildDowntown(k, { interiors: true });
+    expect(BRANDS.length).toBe(12);
+    expect(Object.keys(BRAND_MODELS).length).toBeGreaterThanOrEqual(45);
+    for (const b of BRANDS) {
+      const st = STRIP.find((q) => q.brands.includes(b.id as never))!;
+      expect(st, b.name).toBeTruthy();
+      const sx = st.lot[0] + (st.brands.indexOf(b.id as never) ? 10.25 : -10.25);
+      const sz = st.lot[1] - 8;
+      const inRoom = (x: number, z: number) => Math.abs(x - sx) < 10 && z > sz - 16 && z < sz + 28;
+      const shown = k.cars!.filter((c) => c.show && inRoom(c.x, c.z)).map((c) => c.kind!);
+      // every model of the line-up is on show, and nothing from another maker
+      for (const m of b.models) {
+        expect(shown, `${b.name} ${m}`).toContain(m);
+        expect(CAR_SPECS[m].brand).toBe(b.name);
+      }
+      expect(shown.every((m) => b.models.includes(m))).toBe(true);
+      const staff = k.humans!.filter((h) => inRoom(h.x, h.z)).map((h) => h.role);
+      expect(staff.filter((r) => r === 'sales').length).toBeGreaterThanOrEqual(2);
+      expect(staff).toContain('host');
+    }
+    // the makers' cars on the road: supercars and limousines draw on the line-ups, hypercars rarely
+    const { brandFor } = await import('../src/explorer/carModels');
+    let seed = 3;
+    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const picks = Array.from({ length: 4000 }, () => brandFor('super', r));
+    const hyper = picks.filter((p) => CAR_SPECS[p].tier === 'hyper').length / picks.length;
+    expect(picks.filter((p) => CAR_SPECS[p].brand).length / picks.length).toBeGreaterThan(0.8);
+    expect(hyper).toBeGreaterThan(0.01);
+    expect(hyper).toBeLessThan(0.12);
+    expect(brandFor('hatch', r)).toBe('hatch');
+  });
+
+  it('builds the showroom detail with interiors, the road detail lighter', async () => {
+    const { carGeometry, BRAND_MODELS: _ } = await import('../src/explorer/carModels').then(async (m) => ({ ...m, BRAND_MODELS: (await import('../src/explorer/carBrands')).BRAND_MODELS }));
+    void _;
+    for (const kind of ['lambo-revuelto', 'rolls-phantom', 'merc-g63', 'bugatti-mistral']) {
+      const show = carGeometry(kind, 2, true);
+      const road = carGeometry(kind, 1);
+      const far = carGeometry(kind, 0);
+      const n = (g: THREE.BufferGeometry) => g.getAttribute('position').count;
+      expect(show.glass).not.toBeNull();
+      expect(n(show.body)).toBeGreaterThan(n(road.body));
+      expect(n(road.body)).toBeGreaterThan(n(far.body) * 1.8);
+    }
   });
 });

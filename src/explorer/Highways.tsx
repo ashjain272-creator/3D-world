@@ -276,10 +276,10 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
   const cars = useMemo(() => {
     const rng = new Rng(roads.length * 101 + 9);
     const r = () => rng.next();
-    const out: { r: Road; d: number; dir: number; lane: number; speed: number; kind: CarKind; c: THREE.Color }[] = [];
+    const out: { r: Road; ri: number; d: number; dir: number; lane: number; speed: number; kind: CarKind; c: THREE.Color }[] = [];
     const density = quality === 'high' ? 1 : 0.6;
     const p = new THREE.Vector3();
-    for (const road of roads) {
+    roads.forEach((road, ri) => {
       const total = road.dist[road.dist.length - 1];
       const perLane = Math.max(1, Math.round((total / (road.kind === 'street' ? 55 : 38)) * density));
       const lanes = Math.max(1, road.lanes);
@@ -295,10 +295,10 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
             let kind = brandFor(pickCar(area, r), r);
             for (let t = 0; t < 6 && HEAVY.has(kind) && lane !== lanes - 1; t++) kind = brandFor(pickCar(area, r), r);
             if (HEAVY.has(kind) && lane !== lanes - 1) kind = 'sedan';
-            out.push({ r: road, d, dir, lane, speed, kind, c: paintFor(kind, r) });
+            out.push({ r: road, ri, d, dir, lane, speed, kind, c: paintFor(kind, r) });
           }
         }
-    }
+    });
     return out;
   }, [roads, quality, districtAt]);
   const kinds = useMemo(() => {
@@ -316,6 +316,25 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
     [fleet, mat],
   );
   const tmp = useMemo(() => ({ v: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), one: new THREE.Vector3(1, 1, 1), up: new THREE.Vector3(0, 1, 0), p: new THREE.Vector3() }), []);
+  // each road's bounds: a road wholly out of reach has its cars move on without being placed
+  const bounds = useMemo(
+    () =>
+      roads.map((r) => {
+        let x0 = Infinity;
+        let x1 = -Infinity;
+        let z0 = Infinity;
+        let z1 = -Infinity;
+        for (const p of r.pts) {
+          x0 = Math.min(x0, p.x);
+          x1 = Math.max(x1, p.x);
+          z0 = Math.min(z0, p.z);
+          z1 = Math.max(z1, p.z);
+        }
+        return { x0, x1, z0, z1 };
+      }),
+    [roads],
+  );
+  const roadNear = useMemo(() => new Uint8Array(roads.length), [roads]);
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     // every car keeps driving, but only those near the camera are drawn: they are packed into the
@@ -326,12 +345,18 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
     const camY = camera.position.y;
     const camZ = camera.position.z;
     fleet.begin();
+    bounds.forEach((b, i) => {
+      const dx = Math.max(b.x0 - camX, 0, camX - b.x1);
+      const dz = Math.max(b.z0 - camZ, 0, camZ - b.z1);
+      roadNear[i] = dx * dx + dz * dz < reach * reach ? 1 : 0;
+    });
     for (const car of cars) {
       const r = car.r;
       const total = r.dist[r.dist.length - 1];
       car.d += car.speed * dt * car.dir;
       if (car.d > total) car.d -= total;
       if (car.d < 0) car.d += total;
+      if (!roadNear[car.ri]) continue;
       let ang = sampleRoad(r, car.d, tmp.p);
       const d2 = (tmp.p.x - camX) ** 2 + (tmp.p.z - camZ) ** 2;
       if (d2 > reach * reach) continue;

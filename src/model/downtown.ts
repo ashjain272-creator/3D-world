@@ -3,6 +3,7 @@ import { type P2, edges, WHITE } from './buildings';
 import { person, tree } from './site';
 import { hotel } from './venues';
 import { bistro, diner, fineDining } from './dining';
+import { STRIP, showroomLot } from './showrooms';
 
 /**
  * A Dubai-style downtown in the manner of a sales model: a supertall needle on a Y-shaped plan
@@ -105,6 +106,8 @@ export function buildDowntown(k: Kit, opts: { interiors?: boolean } = {}) {
       [259, -389, diner],
     ];
     for (const [x, z, build] of venues) if (lot(x, z)) build(k, x, z);
+    // the makers' showrooms along the strip by the highway, two to a lot
+    for (const st of STRIP) if (lot(st.lot[0], st.lot[1])) showroomLot(k, st.lot[0], st.lot[1], st.brands);
   }
   // ── roads: the ring boulevard, the highway with its elevated metro, streets
   ring(k, r);

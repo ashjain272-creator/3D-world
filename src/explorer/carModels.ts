@@ -956,10 +956,19 @@ export class CarFleet {
   }
   end() {
     for (const [key, mesh] of this.meshes) {
-      mesh.count = this.fill.get(key) ?? 0;
-      mesh.visible = mesh.count > 0;
+      const n = this.fill.get(key) ?? 0;
+      mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n) continue;
+      // upload only the instances in use
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, n * 16);
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (mesh.instanceColor) {
+        mesh.instanceColor.clearUpdateRanges();
+        mesh.instanceColor.addUpdateRange(0, n * 3);
+        mesh.instanceColor.needsUpdate = true;
+      }
     }
   }
   dispose() {

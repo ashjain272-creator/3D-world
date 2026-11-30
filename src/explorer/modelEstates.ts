@@ -3,6 +3,8 @@ import { buildSite } from '../model/site';
 import { buildDowntown } from '../model/downtown';
 import { type MMover, downtownMotion, residencesMotion, stroll } from '../model/motion';
 import type { Collider, EstateSite } from './layout';
+import { STRIP } from '../model/showrooms';
+import { BRANDS } from './carBrands';
 
 /**
  * The model estates beside a futuristic city: the Residences block and the Downtown ensemble from
@@ -96,13 +98,17 @@ export interface EstatePlace {
 
 /** The Downtown estate's restaurants, showrooms and hotel (estate coordinates; see venues.ts). */
 const VENUES: { id: string; name: string; sub: string; x: number; z: number; labelY: number; front: number; dx?: number }[] = [
-  { id: 'prestige', name: 'Meridian Prestige', sub: 'Supercar and limousine showroom', x: 507, z: -327, labelY: 12, front: 25 },
-  { id: 'dealer', name: 'Velo Motors', sub: 'Car dealer with a forecourt', x: 631, z: -327, labelY: 10, front: 25, dx: -8 },
-  { id: 'usedcars', name: 'Used cars', sub: 'Car lot', x: 507, z: -389, labelY: 7, front: 24 },
   { id: 'aurum', name: 'Aurum', sub: 'Fine dining', x: 569, z: 107, labelY: 9, front: 25, dx: 0 },
   { id: 'hotel', name: 'The Grand Meridian', sub: 'Hotel lobby', x: 631, z: -17, labelY: 66, front: 24 },
   { id: 'bistro', name: 'Café Lune', sub: 'Neighbourhood bistro', x: 321, z: -327, labelY: 7, front: 15 },
   { id: 'diner', name: 'Route 9 Diner', sub: 'Roadside diner', x: 259, z: -389, labelY: 8, front: 15 },
+  // the makers' showrooms on the strip (two to a lot, see showrooms.ts)
+  ...STRIP.flatMap((st) =>
+    st.brands.map((id, i) => {
+      const b = BRANDS.find((q) => q.id === id)!;
+      return { id: `showroom-${id}`, name: b.name, sub: `Showroom: ${b.models.length} models`, x: st.lot[0] + (i ? 10.25 : -10.25), z: st.lot[1] - 8, labelY: 9, front: 30 };
+    }),
+  ),
 ];
 
 export function estatePlaces(sites: EstateSite[]): EstatePlace[] {

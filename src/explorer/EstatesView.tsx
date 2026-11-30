@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GEOMETRY } from '../model/kit';
@@ -18,6 +19,15 @@ const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 6).translate(0, 0.5, 0),
   cone: new THREE.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0),
   hemi: new THREE.SphereGeometry(0.5, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2),
+};
+
+/** Low-poly stand-ins for the tiny pieces (food, glasses, cutlery) seen only close up. */
+const TINY: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
+  sphere: new THREE.IcosahedronGeometry(0.5, 1),
+  cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0),
+  cone: new THREE.ConeGeometry(0.5, 1, 8).translate(0, 0.5, 0),
+  hemi: new THREE.SphereGeometry(0.5, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2),
+  oct: new THREE.CylinderGeometry(0.5, 0.5, 1, 8).translate(0, 0.5, 0),
 };
 
 /** How far small things draw (from the street; from high up everything draws further). */
@@ -87,8 +97,11 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     const out: { key: string; items: LodItem[]; levels: LodLevel[] }[] = [];
     // near: the demo's own shapes; far: simpler round shapes, small props dropped, window panes
     // painted onto the tower bodies (and the pane pieces themselves not drawn)
-    const levelsFor = (shape: keyof typeof GEOMETRY, mat: keyof typeof mats, size: 't' | 'b' | 's', s: { cast: boolean; receive: boolean }): LodLevel[] => {
+    const levelsFor = (shape: keyof typeof GEOMETRY, mat: keyof typeof mats, size: 't' | 'b' | 's' | 'x', s: { cast: boolean; receive: boolean }): LodLevel[] => {
       const gs = size === 't' ? 0.85 : size === 's' ? 0.4 : 0.5;
+      // tiny pieces (cutlery, plates, food, glasses, bottles, buttons): seen only from close by,
+      // and with fewer facets
+      if (size === 'x') return [{ geometry: TINY[shape] ?? GEOMETRY[shape], material: mats[mat], maxDist: (mat === 'glow' ? 160 : 70) * far, receiveShadow: false, groundScale: 0.75 }];
       // small pieces (fronds, frames, crenellations, lamps, dates): too small to see beyond a few
       // hundred metres, so they stop there (lamps a little further: they sparkle after dark)
       if (size === 's') {
@@ -112,6 +125,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         const tall: LodItem[] = [];
         const low: LodItem[] = [];
         const small: LodItem[] = [];
+        const tiny: LodItem[] = [];
         // window panes and tower bodies keep their own rules (painted far away), so only other
         // pieces are sorted out as small
         const sortSmall = g.mat !== 'window' && g.mat !== 'wall' && g.mat !== 'glass';
@@ -121,7 +135,8 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
           const e = m.elements;
           const extent = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
           const item = { m, c: it.c, x: e[12], z: e[14] };
-          if (sortSmall && extent < 2.6 && top < y0 + 30) small.push(item);
+          if (sortSmall && extent < 0.45 && top < y0 + 30) tiny.push(item);
+          else if (sortSmall && extent < 2.6 && top < y0 + 30) small.push(item);
           else (top > y0 + 30 ? tall : low).push(item);
         }
         const s = modelShadows(g.mat);
@@ -129,6 +144,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
           [tall, 't'],
           [low, 'b'],
           [small, 's'],
+          [tiny, 'x'],
         ] as const) {
           if (!items.length) continue;
           out.push({
@@ -219,7 +235,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       return wear((role as Role) ?? roleFrom(MIXES[mix] ?? MIXES.mixed, r), r, tray);
     };
     const material = humanoidInstancedMaterial();
-    const out: { standing: THREE.InstancedMesh | null; walking: { mesh: THREE.InstancedMesh; refs: { estate: number; mover: number }[] } | null; material: THREE.Material } = { standing: null, walking: null, material };
+    const out: { standing: { mesh: THREE.InstancedMesh; x: number; z: number; r: number }[]; walking: { mesh: THREE.InstancedMesh; refs: { estate: number; mover: number }[] } | null; material: THREE.Material } = { standing: [], walking: null, material };
     // standing people
     const stand: { m: THREE.Matrix4; o: Outfit; sit?: boolean }[] = [];
     for (const e of data.estates)
@@ -227,19 +243,29 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + h.x, y0 + h.y, e.site.z + h.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), h.yaw), new THREE.Vector3(1, 1, 1));
         stand.push({ m, o: outfit(h.mix, h.seed, h.role), sit: h.sit });
       }
-    if (stand.length) {
+    // in clusters (a restaurant, a showroom, the mall court), each drawn only when near
+    const clusters = new Map<string, typeof stand>();
+    for (const p of stand) {
+      const key = `${Math.round(p.m.elements[12] / 90)},${Math.round(p.m.elements[14] / 90)}`;
+      const list = clusters.get(key) ?? [];
+      list.push(p);
+      clusters.set(key, list);
+    }
+    for (const list of clusters.values()) {
       const g = humanoidGeometry(true).clone();
-      dress(g, stand.map((p) => p.o));
+      dress(g, list.map((p) => p.o));
       // the seated (diners, clients): a cadence below zero sits the figure down
       const walk = g.getAttribute('iWalk') as THREE.InstancedBufferAttribute;
-      stand.forEach((p, i) => p.sit && walk.setY(i, -1));
-      const mesh = new THREE.InstancedMesh(g, material, stand.length);
-      stand.forEach((p, i) => mesh.setMatrixAt(i, p.m));
+      list.forEach((p, i) => p.sit && walk.setY(i, -1));
+      const mesh = new THREE.InstancedMesh(g, material, list.length);
+      list.forEach((p, i) => mesh.setMatrixAt(i, p.m));
       mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
       mesh.castShadow = quality === 'high';
       mesh.receiveShadow = quality !== 'low';
       mesh.name = 'estate-people';
-      out.standing = mesh;
+      const c = mesh.boundingSphere!.center;
+      out.standing.push({ mesh, x: c.x, z: c.z, r: mesh.boundingSphere!.radius });
     }
     // walkers
     const refs: { estate: number; mover: number }[] = [];
@@ -267,7 +293,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
   }, [data, y0, quality]);
   useEffect(
     () => () => {
-      people.standing?.dispose();
+      people.standing.forEach((c) => c.mesh.dispose());
       people.walking?.mesh.dispose();
       people.material.dispose();
     },
@@ -296,13 +322,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     const out: { key: string; items: LodItem[]; levels: LodLevel[] }[] = [];
     for (const [key, items] of byKind) {
       const [kind, show] = key.split('|') as [CarKind, string];
-      if (show) {
-        // cars on show: the full model with its interior, behind see-through glass
-        const g = sharedCarGeometry(kind, 1, true);
-        out.push({ key: `estate-show-${kind}`, items, levels: [{ geometry: g.body, material: carMat, maxDist: 240 * far, castShadow: quality === 'high', receiveShadow: true, groundScale: 0.8 }] });
-        if (g.glass) out.push({ key: `estate-show-glass-${kind}`, items: items.map(({ m, x, z }) => ({ m, x, z })), levels: [{ geometry: g.glass, material: showGlass, maxDist: 240 * far, groundScale: 0.8 }] });
-        continue;
-      }
+      if (show) continue; // (baked into the showroom meshes below)
       out.push({
         key: `estate-cars-${kind}`,
         items,
@@ -314,6 +334,43 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     }
     return out;
   }, [data, y0, quality, carMat, showGlass]);
+  // cars on show: the most detailed model with its interior and paint baked in, every car of a
+  // lot merged into one mesh and its glass into another (two draw calls a lot), drawn near only
+  const showrooms = useMemo(() => {
+    const cells = new Map<string, { bodies: THREE.BufferGeometry[]; glass: THREE.BufferGeometry[]; x: number; z: number }>();
+    for (const e of data.estates)
+      for (const c of e.kit.cars ?? []) {
+        if (!c.show || !c.kind) continue;
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(e.site.x + c.x, y0 + c.y, e.site.z + c.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.yaw + Math.PI / 2), new THREE.Vector3(1, 1, 1));
+        const g = bakedCar(c.kind, new THREE.Color(c.color ?? '#ffffff'), m);
+        const key = `${Math.round((e.site.x + c.x) / 70)},${Math.round((e.site.z + c.z) / 70)}`;
+        let cell = cells.get(key);
+        if (!cell) cells.set(key, (cell = { bodies: [], glass: [], x: e.site.x + c.x, z: e.site.z + c.z }));
+        cell.bodies.push(g.body);
+        if (g.glass) cell.glass.push(g.glass);
+      }
+    const out: { body: THREE.Mesh; glass: THREE.Mesh | null; x: number; z: number }[] = [];
+    for (const cell of cells.values()) {
+      const body = new THREE.Mesh(mergeGeometries(cell.bodies)!, carMat);
+      body.castShadow = quality === 'high';
+      body.receiveShadow = true;
+      body.name = 'estate-showroom-cars';
+      const glass = cell.glass.length ? new THREE.Mesh(mergeGeometries(cell.glass)!, showGlass) : null;
+      if (glass) glass.name = 'estate-showroom-glass';
+      cell.bodies.forEach((g) => g.dispose());
+      cell.glass.forEach((g) => g.dispose());
+      out.push({ body, glass, x: cell.x, z: cell.z });
+    }
+    return out;
+  }, [data, y0, quality, carMat, showGlass]);
+  useEffect(
+    () => () =>
+      showrooms.forEach((sr) => {
+        sr.body.geometry.dispose();
+        sr.glass?.geometry.dispose();
+      }),
+    [showrooms],
+  );
   const traffic = useMemo(() => {
     const refs: { estate: number; mover: number; kind: CarKind; c: THREE.Color }[] = [];
     const counts = new Map<CarKind, number>();
@@ -336,6 +393,7 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     [traffic, carMat],
   );
   const { camera, clock } = useThree();
+  const poseMats = useMemo(() => data.estates.map((e) => e.movers.map(() => new THREE.Matrix4())), [data]);
   const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0), zero: new THREE.Matrix4().makeScale(0, 0, 0), quarter: new THREE.Matrix4().makeRotationY(Math.PI / 2) }), []);
   // lifts: stepping into a lift's doorway takes you to its other end; you must step out of the
   // doorway you arrive by before another ride
@@ -360,14 +418,15 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       // movers only animate near an estate (or seen from high above)
       const half = Math.max(e.site.rect.x1 - e.site.rect.x0, e.site.rect.z1 - e.site.rect.z0) / 2;
       const near = Math.hypot(camera.position.x - e.site.x, camera.position.z - e.site.z) - half < 700 + drawDistance.t * 1500;
-      const poses = near
-        ? e.movers.map((mv) => {
-            const p = mv.pose(t);
-            const s = p.s ?? 1;
-            tmp.q.setFromAxisAngle(tmp.up, p.yaw);
-            return new THREE.Matrix4().compose(tmp.p.set(e.site.x + p.x, y0 + p.y, e.site.z + p.z), tmp.q, tmp.s.set(s, s * (p.sy ?? 1), s));
-          })
-        : null;
+      // (matrices reused frame to frame: no garbage)
+      const poses = near ? poseMats[ei] : null;
+      if (poses)
+        e.movers.forEach((mv, mi) => {
+          const p = mv.pose(t);
+          const s = p.s ?? 1;
+          tmp.q.setFromAxisAngle(tmp.up, p.yaw);
+          poses[mi].compose(tmp.p.set(e.site.x + p.x, y0 + p.y, e.site.z + p.z), tmp.q, tmp.s.set(s, s * (p.sy ?? 1), s));
+        });
       if (people.walking) {
         const w = people.walking;
         w.refs.forEach((ref, i) => {
@@ -402,6 +461,16 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
       }
     });
     traffic.fleet.end();
+    // standing and seated people draw within 220 m of their cluster (further from high up)
+    const peopleReach = 220 + drawDistance.t * 300;
+    for (const c of people.standing) c.mesh.visible = Math.hypot(camera.position.x - c.x, camera.position.z - c.z) - c.r < peopleReach;
+    // the showrooms' cars draw within 260 m (further from high up)
+    const showReach = 260 + drawDistance.t * 400;
+    for (const sr of showrooms) {
+      const near = Math.hypot(camera.position.x - sr.x, camera.position.z - sr.z) < showReach;
+      sr.body.visible = near;
+      if (sr.glass) sr.glass.visible = near;
+    }
     const n = nightUniform.value;
     // the demo's day and dusk settings, blended by the game's night
     (mats.window as THREE.MeshStandardMaterial).emissiveIntensity = 0.12 + n * 1.58;
@@ -420,7 +489,15 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         <TiledInstances key={s.key} items={s.items} levels={s.levels} tileSize={240} name={s.key} />
       ))}
       <primitive object={traffic.fleet.group} />
-      {people.standing && <primitive object={people.standing} />}
+      {showrooms.map((sr, i) => (
+        <group key={i}>
+          <primitive object={sr.body} />
+          {sr.glass && <primitive object={sr.glass} />}
+        </group>
+      ))}
+      {people.standing.map((c, i) => (
+        <primitive key={i} object={c.mesh} />
+      ))}
       {people.walking && <primitive object={people.walking.mesh} />}
       {estatePlaces(data.estates.map((e) => e.site)).map((p) => (
         <PlaceLabel key={p.id} x={p.x} y={y0 + p.labelY} z={p.z} name={p.name} reach={p.labelReach} />

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Rng } from '../sim/rng';
 import { nightUniform } from './City';
-import { texturedMaterial } from './env';
+import { fixedClock, texturedMaterial } from './env';
 import { distanceScale } from './lod';
 import { CarFleet, type CarKind, brandFor, carMaterial, paintFor, pickCar } from './carModels';
 import { sampleRoad, type HighwayData, type Road } from './roadNetwork';
@@ -276,7 +276,7 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
   const cars = useMemo(() => {
     const rng = new Rng(roads.length * 101 + 9);
     const r = () => rng.next();
-    const out: { r: Road; ri: number; d: number; dir: number; lane: number; speed: number; kind: CarKind; c: THREE.Color }[] = [];
+    const out: { r: Road; ri: number; d: number; d0: number; dir: number; lane: number; speed: number; kind: CarKind; c: THREE.Color }[] = [];
     const density = quality === 'high' ? 1 : 0.6;
     const p = new THREE.Vector3();
     roads.forEach((road, ri) => {
@@ -295,7 +295,7 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
             let kind = brandFor(pickCar(area, r), r);
             for (let t = 0; t < 6 && HEAVY.has(kind) && lane !== lanes - 1; t++) kind = brandFor(pickCar(area, r), r);
             if (HEAVY.has(kind) && lane !== lanes - 1) kind = 'sedan';
-            out.push({ r: road, ri, d, dir, lane, speed, kind, c: paintFor(kind, r) });
+            out.push({ r: road, ri, d, d0: d, dir, lane, speed, kind, c: paintFor(kind, r) });
           }
         }
     });
@@ -353,9 +353,13 @@ function Traffic({ roads, quality, districtAt }: { roads: Road[]; quality: Quali
     for (const car of cars) {
       const r = car.r;
       const total = r.dist[r.dist.length - 1];
-      car.d += car.speed * dt * car.dir;
-      if (car.d > total) car.d -= total;
-      if (car.d < 0) car.d += total;
+      // with a fixed clock (deterministic frames) each car's place is a pure function of time
+      if (fixedClock.t !== null) car.d = (((car.d0 + car.speed * car.dir * fixedClock.t) % total) + total) % total;
+      else {
+        car.d += car.speed * dt * car.dir;
+        if (car.d > total) car.d -= total;
+        if (car.d < 0) car.d += total;
+      }
       if (!roadNear[car.ri]) continue;
       let ang = sampleRoad(r, car.d, tmp.p);
       const d2 = (tmp.p.x - camX) ** 2 + (tmp.p.z - camZ) ** 2;

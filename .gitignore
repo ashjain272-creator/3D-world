@@ -7,3 +7,4 @@ screenshots/tmp
 /screenshots/
 *.zip
 soak-report.json
+out/

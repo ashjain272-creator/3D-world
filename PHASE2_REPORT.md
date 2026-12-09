@@ -1381,3 +1381,67 @@ Screenshots: `docs/screenshots/round21/`.
 - The fountain mist is on the city lagoon only, not the estate fountain.
 - The aurora on cold worlds shows only with no preset or at night.
 - Frame rates on a real GPU were not re-measured.
+
+## Director Mode: episodes rendered as vertical video
+
+`?mode=director&episode=test4&w=1080&h=1920` opens the episode renderer instead of the game: no
+HUD, no simulation, only the canvas. It builds the set from the manifest's seed (a futuristic
+capital: downtown lake, the signature supertall, the palm island and its palace) and hangs the
+gas-giant platform complex over downtown: the hub deck centred over the supertall 70 m above its
+crown, glass lift shafts with glowing cores and moving cabins rising from every tall tower under a
+deck into its underside, and steel suspension cables strung with beacon lights from the deck rims
+down to the tallest crowns (`src/director/Megastructure.tsx`).
+
+- **Manifest** (`src/director/schema.ts`, `episodes/*.json`): shots of 2-4.5 s with a mood, a camera
+  move, actors and lore props. Positions are relative to named anchors of the set (`lumen`,
+  `lumenTop`, `decks`, `lake`, `island`, `palace`, `palaceCourt`, `portal`), optionally in a frame
+  facing another anchor, so a shot holds its composition whatever the seed. `validateEpisode`
+  checks durations, moods, presets, faces, poses, props, points and cast.
+- **Camera** (`camera.ts`): pure functions of shot progress: a cubic Bezier eye path under a CSS
+  cubic-bezier ease; presets `god_wide` (crane: slow start, late rise), `low_hero`, `ots`,
+  `tracking_walk`, `macro_prop`.
+- **Determinism**: `window.__DIRECTOR_SEEK__(frame, fps)` sets t = frame / fps on every clock that
+  moves things (shader time, traffic, sky traffic, the cloud sea, flight paths, lift cabins, poses,
+  the countdown), places camera, actors and props, and renders with R3F `frameloop="never"`.
+  After a cut or a jump it settles the sky's smoothing over a few steps first.
+  `__DIRECTOR_FRAME__()` returns the canvas as PNG (Html labels never reach it).
+- **Actors** (`actorRig.ts`, `poses.ts`, `faces.ts`): the city's figure posed directly through new
+  optional uniforms in `humanoid.ts` (shoulders, elbows, hips, knees, head pitch and yaw; off by
+  default, so every existing figure is unchanged). Poses: idle_breathe, walk, point_up, look_up,
+  climb, raise_hand, freeze_shock. Faces (canvas decals that turn with the head): neutral,
+  worried, shocked, angry, clenched, smirk. A right-hand slot follows the arm for props. A key light
+  beside the camera lights the actors (warm by day, cool at night).
+- **Lore props** (`loreProps.ts`): a carved monument (text fitted per line, bump-mapped), a
+  blueprint on a drafting table, a warning monitor whose countdown runs on the shot clock (emissive
+  above the bloom threshold, washing red light forward), a framed photograph on an easel.
+- **Moods**: `golden_sunset`, `crisp_cloud_day`, `bioluminescent_night`, `industrial_haze`, plus the
+  shared `crimson_alarm`. The explorer's four presets are untouched.
+- **Additive engine props** (defaults keep the explorer as it was): `CloudPlatforms` `offset`,
+  `sea`, `anchors`; `fixedClock` in `env.ts` read by SkyWeather, Highways, City sky traffic and the
+  cloud sea; directed-pose uniforms in `humanoid.ts`.
+
+### The exporter
+
+`scripts/render-episode.mjs` builds, serves `dist/`, and drives Chromium on the hardware GPU (the
+installed Chrome when present; Metal on macOS, D3D11 on Windows, Vulkan on Linux); `--software`
+switches to SwiftShader. Outputs go to `out/<episode>/`:
+
+- `--preview-grid`: start, middle and end of every shot at 360x640, tiled 3 across;
+- `--keyframes`: each shot at 60% through, full resolution;
+- default (or `--mp4`): every frame piped to ffmpeg, `libx264` CRF 16, `yuv420p`, 30 fps, 1080x1920;
+- `--subs`: single-word captions as ASS (bold yellow, thick black outline, 68% down, a small pop).
+
+Full MP4 on a Mac (Chrome and `brew install ffmpeg`):
+`npm ci && node scripts/render-episode.mjs --episode test4 --subs`
+
+### Episodes
+
+- `test4` (10 s, 4 shots): the megastructure at sunset (crane), the deck undersides from the
+  tower's foot, Ari and Nell beside the NEVER LOOK UP / NEVER CROSS monument in the palace
+  courtyard, and the night warning monitor counting down with Ari in close-up.
+- `ep01` (53 s, 20 shots): every mood and camera preset, all props, a walk and a climb.
+
+`tests/director.test.ts`: manifests valid (and invalid ones caught), anchors resolve, timeline
+mapping, easing monotonic, camera paths start and end on their points, pure and smooth frame to
+frame, the crane's late rise, night darkness, poses pure, hand position, countdown labels, deck
+underside heights.

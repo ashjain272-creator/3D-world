@@ -13,7 +13,7 @@ import { Rng } from '../sim/rng';
 import { cityPalette } from './palette';
 import { blobGeo, skirtGeo } from './flora';
 import type { TerrainData } from './terrain';
-import { BUMP_GLSL, NOISE_GLSL, detail, env, foliageMaterial, texturedMaterial } from './env';
+import { BUMP_GLSL, NOISE_GLSL, detail, env, fixedClock, foliageMaterial, texturedMaterial } from './env';
 
 /** Shared 0..1 night factor, driven by the sky each frame. */
 import { nightUniform } from "./night";
@@ -1595,7 +1595,7 @@ function SkyTraffic({ streets, y, quality, civColor }: { streets: Layout['street
     }
     const long = avenues.length ? avenues : streets.filter((s) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) > 12);
     return long.length
-      ? Array.from({ length: n }, () => ({ s: long[Math.floor(rng.next() * long.length)], t: rng.next(), dir: rng.chance(0.5) ? 1 : -1, speed: rng.range(10, 22), lane: [14, 22, 31][Math.floor(rng.next() * 3)], off: rng.range(-1.5, 1.5), c: new THREE.Color(rng.pick(['#d8dde4', '#3a4048', '#c8402a', '#e8e0d0', civColor, '#2a5a8a'])) }))
+      ? Array.from({ length: n }, () => ({ s: long[Math.floor(rng.next() * long.length)], ...((t0) => ({ t: t0, t0 }))(rng.next()), dir: rng.chance(0.5) ? 1 : -1, speed: rng.range(10, 22), lane: [14, 22, 31][Math.floor(rng.next() * 3)], off: rng.range(-1.5, 1.5), c: new THREE.Color(rng.pick(['#d8dde4', '#3a4048', '#c8402a', '#e8e0d0', civColor, '#2a5a8a'])) }))
       : [];
   }, [streets, n, civColor]);
   const bodyMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.25, metalness: 0.6 }), []);
@@ -1621,7 +1621,9 @@ function SkyTraffic({ streets, y, quality, civColor }: { streets: Layout['street
       const dx = c.s.b[0] - c.s.a[0];
       const dz = c.s.b[1] - c.s.a[1];
       const len = Math.hypot(dx, dz);
-      c.t += (c.dir * c.speed * Math.min(dt, 0.1)) / len;
+      // (with a fixed clock, a pure function of time: see env.ts)
+      if (fixedClock.t !== null) c.t = (((c.t0 + (c.dir * c.speed * fixedClock.t) / len) % 1) + 1) % 1;
+      else c.t += (c.dir * c.speed * Math.min(dt, 0.1)) / len;
       if (c.t > 1) c.t -= 1;
       if (c.t < 0) c.t += 1;
       const nx = -dz / len;

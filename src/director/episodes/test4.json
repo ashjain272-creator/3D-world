@@ -1,0 +1,116 @@
+{
+  "id": "test4",
+  "title": "Never Look Up — test reel",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "seed": "halo-3",
+  "cast": {
+    "hero": {"name": "Ari", "role": "hero", "shirt": "#e8e2d4", "pants": "#2a3140", "skin": "#c68863", "hair": "#1c1410", "jacket": "#1f6f78"},
+    "sidekick": {"name": "Nell", "role": "sidekick", "shirt": "#d8873a", "pants": "#3a3a40", "skin": "#eac0a0", "hair": "#8a5a30", "longHair": true}
+  },
+  "shots": [
+    {
+      "id": "s1_megastructure",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "god_wide",
+        "from": {"a": "lumen", "face": "palace", "o": [-70, 20, 600]},
+        "to": {"a": "lumen", "face": "palace", "o": [-150, 165, 410]},
+        "lookFrom": {"a": "lumen", "o": [0, 110, 0]},
+        "lookTo": {"a": "decks", "o": [0, -95, 0]},
+        "fov": [50, 54]
+      },
+      "words": ["THEY", "LIVE", "ABOVE"],
+      "note": "Crane up from the beachfront toward the tower and the decks hung over downtown."
+    },
+    {
+      "id": "s2_underside",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "lumen", "face": "palace", "o": [-38, 3, 62]},
+        "to": {"a": "lumen", "face": "palace", "o": [-32, 5, 50]},
+        "lookFrom": {"a": "decks", "o": [20, -90, 0]},
+        "lookTo": {"a": "decks", "o": [0, -40, 0]},
+        "fov": [56, 52]
+      },
+      "words": ["NOBODY", "GOES", "UP"],
+      "note": "Low at the tower's foot, looking up the lift shafts and cables to the deck undersides."
+    },
+    {
+      "id": "s3_monument",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 7.0]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 6.0]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.6, -0.5]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.75, -0.5]},
+        "fov": [50, 48]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]},
+          "faceTo": {"a": "decks"},
+          "pose": "point_up",
+          "face": "shocked"
+        },
+        {
+          "id": "sidekick",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, -0.4]},
+          "faceTo": {"a": "decks"},
+          "pose": "look_up",
+          "face": "worried"
+        }
+      ],
+      "props": [
+        {
+          "kind": "monument",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [1.4, 0, -1.7]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, 8]},
+          "text": ["NEVER LOOK UP", "NEVER CROSS"],
+          "scale": 0.88
+        }
+      ],
+      "words": ["NEVER", "LOOK", "UP"],
+      "note": "Ari and Nell in the palace courtyard beside the carved warning, staring up at the decks."
+    },
+    {
+      "id": "s4_warning",
+      "dur": 2.5,
+      "mood": "bioluminescent_night",
+      "camera": {
+        "preset": "macro_prop",
+        "from": {"a": "island", "face": "lumen", "o": [0.3, 1.35, 6.4]},
+        "to": {"a": "island", "face": "lumen", "o": [0.1, 1.45, 7.6]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [0.15, 2.0, 12]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [0.1, 1.95, 12]},
+        "fov": [50, 48]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "island", "face": "lumen", "o": [-0.25, 0, 10.0]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [0.1, 0, 6]},
+          "pose": "freeze_shock",
+          "face": "clenched"
+        }
+      ],
+      "props": [
+        {
+          "kind": "monitor",
+          "at": {"a": "island", "face": "lumen", "o": [0.6, 0, 13.6]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [0.1, 0, 6]},
+          "countdown": 14.5
+        }
+      ],
+      "words": ["UNTIL", "TONIGHT"],
+      "note": "Night on the lake island: the warning monitor counts down, the skyline blooming behind."
+    }
+  ]
+}

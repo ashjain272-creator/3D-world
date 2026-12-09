@@ -1,0 +1,474 @@
+{
+  "id": "ep01",
+  "title": "Never Look Up — Episode 1",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "seed": "halo-3",
+  "cast": {
+    "hero": {"name": "Ari", "role": "hero", "shirt": "#e8e2d4", "pants": "#2a3140", "skin": "#c68863", "hair": "#1c1410", "jacket": "#1f6f78"},
+    "sidekick": {"name": "Nell", "role": "sidekick", "shirt": "#d8873a", "pants": "#3a3a40", "skin": "#eac0a0", "hair": "#8a5a30", "longHair": true}
+  },
+  "shots": [
+    {
+      "id": "e01_city_wakes",
+      "dur": 3.0,
+      "mood": "crisp_cloud_day",
+      "camera": {
+        "preset": "god_wide",
+        "from": {"a": "lumen", "face": "palace", "o": [-40, 18, 640]},
+        "to": {"a": "lumen", "face": "palace", "o": [-140, 150, 430]},
+        "lookFrom": {"a": "lumen", "o": [0, 100, 0]},
+        "lookTo": {"a": "decks", "o": [0, -95, 0]},
+        "fov": [50, 54]
+      },
+      "words": ["THE", "CITY", "BELOW"],
+      "note": "Morning: the decks hang over downtown, tied to the towers."
+    },
+    {
+      "id": "e02_decks_close",
+      "dur": 2.5,
+      "mood": "crisp_cloud_day",
+      "camera": {
+        "preset": "god_wide",
+        "from": {"a": "decks", "o": [180, 40, 260]},
+        "to": {"a": "decks", "o": [120, 20, 190]},
+        "lookFrom": {"a": "decks", "o": [0, 10, 0]},
+        "lookTo": {"a": "decks", "o": [0, -20, 0]},
+        "fov": [42, 40]
+      },
+      "words": ["AND", "ABOVE"],
+      "note": "The deck array up close, towers on the hub."
+    },
+    {
+      "id": "e03_shafts",
+      "dur": 2.5,
+      "mood": "crisp_cloud_day",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "lumen", "face": "palace", "o": [-38, 3, 62]},
+        "to": {"a": "lumen", "face": "palace", "o": [-32, 5, 50]},
+        "lookFrom": {"a": "decks", "o": [20, -90, 0]},
+        "lookTo": {"a": "decks", "o": [0, -40, 0]},
+        "fov": [56, 52]
+      },
+      "words": ["NO", "ONE", "RIDES"],
+      "note": "Lift cabins climb the shafts into the hub."
+    },
+    {
+      "id": "e04_court_walk",
+      "dur": 3.0,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "tracking_walk",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [-3.2, 1.4, 4.5]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [1.6, 1.4, 4.5]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-3.0, 1.3, 0]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [1.8, 1.3, 0]},
+        "fov": [46, 46]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-3.4, 0, 0]},
+          "to": {"a": "palaceCourt", "face": "decks", "o": [1.4, 0, 0]},
+          "pose": "walk",
+          "face": "neutral"
+        },
+        {
+          "id": "sidekick",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-4.4, 0, -0.8]},
+          "to": {"a": "palaceCourt", "face": "decks", "o": [0.4, 0, -0.8]},
+          "pose": "walk",
+          "face": "smirk"
+        }
+      ],
+      "words": ["ARI", "AND", "NELL"],
+      "note": "Ari and Nell cross the palace courtyard at sunset."
+    },
+    {
+      "id": "e05_monument_wide",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 7.0]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 6.0]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.6, -0.5]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.75, -0.5]},
+        "fov": [50, 48]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.6, 0, 6]},
+          "pose": "idle_breathe",
+          "face": "neutral"
+        },
+        {
+          "id": "sidekick",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, -0.4]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.6, 0, 6]},
+          "pose": "idle_breathe",
+          "face": "worried"
+        }
+      ],
+      "props": [
+        {
+          "kind": "monument",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [1.4, 0, -1.7]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, 8]},
+          "text": ["NEVER LOOK UP", "NEVER CROSS"],
+          "scale": 0.88
+        }
+      ],
+      "words": ["THE", "OLD", "RULE"],
+      "note": "The carved warning beside them."
+    },
+    {
+      "id": "e06_monument_macro",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "macro_prop",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [1.4, 1.7, 3.4]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [1.35, 1.8, 2.2]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [1.25, 1.75, -1.7]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [1.25, 1.85, -1.7]},
+        "fov": [34, 30]
+      },
+      "props": [
+        {
+          "kind": "monument",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [1.4, 0, -1.7]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, 8]},
+          "text": ["NEVER LOOK UP", "NEVER CROSS"],
+          "scale": 0.88
+        }
+      ],
+      "words": ["NEVER", "LOOK", "UP"],
+      "note": "Push in on the carving."
+    },
+    {
+      "id": "e07_nell_ots",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "ots",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [0.9, 1.75, -1.4]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.7, 1.75, -1.0]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 1.6, 0.2]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 1.65, 0.2]},
+        "fov": [40, 38]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, -0.4]},
+          "pose": "idle_breathe",
+          "face": "smirk"
+        },
+        {
+          "id": "sidekick",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, -0.4]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]},
+          "pose": "idle_breathe",
+          "face": "worried"
+        }
+      ],
+      "words": ["WHY", "NOT?"],
+      "note": "Over Nell's shoulder: Ari is curious."
+    },
+    {
+      "id": "e08_ari_looks",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [-0.6, 0.7, 3.2]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [-0.7, 0.8, 2.6]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 1.7, 0]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 1.8, 0]},
+        "fov": [44, 42]
+      },
+      "actors": [{"id": "hero", "at": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]}, "faceTo": {"a": "decks"}, "pose": "look_up", "face": "neutral"}],
+      "words": ["HE", "LOOKS"],
+      "note": "Ari breaks the rule."
+    },
+    {
+      "id": "e09_reveal",
+      "dur": 2.5,
+      "mood": "golden_sunset",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 7.0]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 6.0]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.6, -0.5]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.75, -0.5]},
+        "fov": [50, 48]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]},
+          "faceTo": {"a": "decks"},
+          "pose": "point_up",
+          "face": "shocked"
+        },
+        {
+          "id": "sidekick",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, -0.4]},
+          "faceTo": {"a": "decks"},
+          "pose": "look_up",
+          "face": "worried"
+        }
+      ],
+      "props": [
+        {
+          "kind": "monument",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [1.4, 0, -1.7]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, 8]},
+          "text": ["NEVER LOOK UP", "NEVER CROSS"],
+          "scale": 0.88
+        }
+      ],
+      "words": ["IT'S", "MOVING"],
+      "note": "They see it: the decks are lower than yesterday."
+    },
+    {
+      "id": "e10_decks_sink",
+      "dur": 3.0,
+      "mood": "industrial_haze",
+      "camera": {
+        "preset": "god_wide",
+        "from": {"a": "lumen", "face": "palace", "o": [-60, 20, 600]},
+        "to": {"a": "lumen", "face": "palace", "o": [-150, 165, 410]},
+        "lookFrom": {"a": "lumen", "o": [0, 110, 0]},
+        "lookTo": {"a": "decks", "o": [0, -95, 0]},
+        "fov": [50, 54]
+      },
+      "words": ["THE", "SKY", "SINKS"],
+      "note": "Haze: the array hangs heavier over the city."
+    },
+    {
+      "id": "e11_blueprint",
+      "dur": 2.5,
+      "mood": "industrial_haze",
+      "camera": {
+        "preset": "macro_prop",
+        "from": {"a": "island", "face": "lumen", "o": [0.4, 2.2, 9.4]},
+        "to": {"a": "island", "face": "lumen", "o": [0.2, 1.9, 10.6]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [0, 0.9, 12]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [0, 0.95, 12]},
+        "fov": [42, 36]
+      },
+      "props": [{"kind": "blueprint", "at": {"a": "island", "face": "lumen", "o": [0, 0, 12]}, "faceTo": {"a": "island", "face": "lumen", "o": [0, 0, 8]}}],
+      "words": ["THE", "PLANS"],
+      "note": "The deck blueprint: sealed, and a limit at 140 m."
+    },
+    {
+      "id": "e12_nell_explains",
+      "dur": 2.5,
+      "mood": "industrial_haze",
+      "camera": {
+        "preset": "ots",
+        "from": {"a": "island", "face": "lumen", "o": [1.4, 1.7, 9.2]},
+        "to": {"a": "island", "face": "lumen", "o": [1.2, 1.7, 9.6]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [-0.6, 1.6, 12.8]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [-0.6, 1.65, 12.8]},
+        "fov": [40, 38]
+      },
+      "actors": [
+        {
+          "id": "sidekick",
+          "at": {"a": "island", "face": "lumen", "o": [-0.6, 0, 12.8]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [0.6, 0, 9]},
+          "pose": "raise_hand",
+          "face": "angry"
+        },
+        {
+          "id": "hero",
+          "at": {"a": "island", "face": "lumen", "o": [0.9, 0, 9.6]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [-0.6, 0, 12.8]},
+          "pose": "idle_breathe",
+          "face": "worried"
+        }
+      ],
+      "props": [{"kind": "blueprint", "at": {"a": "island", "face": "lumen", "o": [0.2, 0, 11.8]}, "faceTo": {"a": "island", "face": "lumen", "o": [0, 0, 8]}}],
+      "words": ["WE", "CAN'T"],
+      "note": "Nell: nobody crosses."
+    },
+    {
+      "id": "e13_photo",
+      "dur": 2.5,
+      "mood": "industrial_haze",
+      "camera": {
+        "preset": "macro_prop",
+        "from": {"a": "island", "face": "lumen", "o": [-1.6, 1.45, 10.6]},
+        "to": {"a": "island", "face": "lumen", "o": [-1.55, 1.4, 11.4]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [-1.5, 1.3, 13.4]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [-1.5, 1.32, 13.4]},
+        "fov": [34, 30]
+      },
+      "props": [
+        {
+          "kind": "photo",
+          "at": {"a": "island", "face": "lumen", "o": [-1.5, 0, 13.4]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [-1.5, 0, 9]},
+          "text": ["the last day, before", "year 0"]
+        }
+      ],
+      "words": ["BEFORE"],
+      "note": "A photograph from before the decks."
+    },
+    {
+      "id": "e14_alarm_city",
+      "dur": 3.0,
+      "mood": "crimson_alarm",
+      "camera": {
+        "preset": "god_wide",
+        "from": {"a": "lumen", "face": "palace", "o": [-40, 18, 640]},
+        "to": {"a": "lumen", "face": "palace", "o": [-140, 150, 430]},
+        "lookFrom": {"a": "lumen", "o": [0, 100, 0]},
+        "lookTo": {"a": "decks", "o": [0, -95, 0]},
+        "fov": [50, 54]
+      },
+      "words": ["THEN", "THE", "ALARM"],
+      "note": "Crimson: the city lights pulse red."
+    },
+    {
+      "id": "e15_shafts_alarm",
+      "dur": 2.5,
+      "mood": "crimson_alarm",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "lumen", "face": "palace", "o": [-38, 3, 62]},
+        "to": {"a": "lumen", "face": "palace", "o": [-32, 5, 50]},
+        "lookFrom": {"a": "decks", "o": [20, -90, 0]},
+        "lookTo": {"a": "decks", "o": [0, -40, 0]},
+        "fov": [56, 52]
+      },
+      "words": ["CABINS", "FALL"],
+      "note": "Under the hub in the alarm light."
+    },
+    {
+      "id": "e16_freeze",
+      "dur": 2.5,
+      "mood": "crimson_alarm",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "palaceCourt", "face": "decks", "o": [-0.4, 0.9, 3.4]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [-0.5, 1.0, 2.8]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-0.5, 1.6, 0]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [-0.5, 1.7, 0]},
+        "fov": [46, 44]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [-1.0, 0, 0]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [-0.4, 0, 4]},
+          "pose": "freeze_shock",
+          "face": "shocked"
+        },
+        {
+          "id": "sidekick",
+          "at": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0, -0.4]},
+          "faceTo": {"a": "palaceCourt", "face": "decks", "o": [-0.4, 0, 4]},
+          "pose": "freeze_shock",
+          "face": "shocked"
+        }
+      ],
+      "words": ["RUN"],
+      "note": "Both freeze in the courtyard."
+    },
+    {
+      "id": "e17_night_warning",
+      "dur": 2.5,
+      "mood": "bioluminescent_night",
+      "camera": {
+        "preset": "macro_prop",
+        "from": {"a": "island", "face": "lumen", "o": [0.3, 1.35, 6.4]},
+        "to": {"a": "island", "face": "lumen", "o": [0.1, 1.45, 7.6]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [0.15, 2.0, 12]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [0.1, 1.95, 12]},
+        "fov": [50, 48]
+      },
+      "actors": [
+        {
+          "id": "hero",
+          "at": {"a": "island", "face": "lumen", "o": [-0.25, 0, 10.0]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [0.1, 0, 6]},
+          "pose": "freeze_shock",
+          "face": "clenched"
+        }
+      ],
+      "props": [
+        {
+          "kind": "monitor",
+          "at": {"a": "island", "face": "lumen", "o": [0.6, 0, 13.6]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [0.1, 0, 6]},
+          "countdown": 12
+        }
+      ],
+      "words": ["TWELVE", "SECONDS"],
+      "note": "Night: the warning counts down."
+    },
+    {
+      "id": "e18_monitor_macro",
+      "dur": 2.5,
+      "mood": "bioluminescent_night",
+      "camera": {
+        "preset": "macro_prop",
+        "from": {"a": "island", "face": "lumen", "o": [0.65, 1.9, 10.4]},
+        "to": {"a": "island", "face": "lumen", "o": [0.6, 1.88, 11.6]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [0.6, 1.85, 13.6]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [0.6, 1.85, 13.6]},
+        "fov": [36, 30]
+      },
+      "props": [
+        {
+          "kind": "monitor",
+          "at": {"a": "island", "face": "lumen", "o": [0.6, 0, 13.6]},
+          "faceTo": {"a": "island", "face": "lumen", "o": [0.1, 0, 6]},
+          "countdown": 9.5
+        }
+      ],
+      "words": ["NINE"],
+      "note": "The countdown fills the frame."
+    },
+    {
+      "id": "e19_climb",
+      "dur": 3.0,
+      "mood": "bioluminescent_night",
+      "camera": {
+        "preset": "low_hero",
+        "from": {"a": "lumen", "face": "palace", "o": [-30, 2, 30]},
+        "to": {"a": "lumen", "face": "palace", "o": [-24, 3, 24]},
+        "lookFrom": {"a": "lumen", "o": [0, 40, 0]},
+        "lookTo": {"a": "lumenTop", "o": [0, 0, 0]},
+        "fov": [54, 50]
+      },
+      "actors": [{"id": "hero", "at": {"a": "lumen", "face": "palace", "o": [0, 0, 10.4]}, "faceTo": {"a": "lumen"}, "pose": "climb", "face": "clenched"}],
+      "words": ["ARI", "CLIMBS"],
+      "note": "Ari starts up the tower's foot as the decks glow above."
+    },
+    {
+      "id": "e20_decks_night",
+      "dur": 3.0,
+      "mood": "bioluminescent_night",
+      "camera": {
+        "preset": "god_wide",
+        "from": {"a": "lumen", "face": "palace", "o": [-60, 20, 600]},
+        "to": {"a": "lumen", "face": "palace", "o": [-150, 165, 410]},
+        "lookFrom": {"a": "lumen", "o": [0, 110, 0]},
+        "lookTo": {"a": "decks", "o": [0, -95, 0]},
+        "fov": [50, 54]
+      },
+      "words": ["TO", "BE", "CONTINUED"],
+      "note": "The array blooming over the night skyline."
+    }
+  ]
+}

@@ -152,6 +152,12 @@ uniform float uTime;
   uniform vec3 uSkin;
   uniform vec4 uHair;
   uniform vec2 uWalk;
+  // a directed pose (story characters): shoulders L/R and hips L/R, elbows L/R and knees L/R,
+  // head pitch and yaw; off unless uPoseOn is set
+  uniform float uPoseOn;
+  uniform vec4 uPose;
+  uniform vec4 uJoint;
+  uniform vec2 uHead;
 #endif
 varying vec3 vPartCol;
 varying float vPart;
@@ -198,6 +204,27 @@ if (hSeat > 0.5) {
   else if (aLimb > 2.5 && aLimb < 3.5) { hAng = -0.5; hJoint = -1.2; }
   else if (aLimb > 3.5 && aLimb < 4.5) { hAng = -0.5; hJoint = -1.2 - max(0.0, sin(uTime * 0.9 + walk.x * 3.0)) * 0.8; }
 }
+#ifndef USE_INSTANCING
+if (uPoseOn > 0.5) {
+  if (aLimb > 0.5 && aLimb < 1.5) { hAng = uPose.z; hJoint = uJoint.z; }
+  else if (aLimb > 1.5 && aLimb < 2.5) { hAng = uPose.w; hJoint = uJoint.w; }
+  else if (aLimb > 2.5 && aLimb < 3.5) { hAng = uPose.x; hJoint = uJoint.x; }
+  else if (aLimb > 3.5 && aLimb < 4.5) { hAng = uPose.y; hJoint = uJoint.y; }
+}
+#endif
+// the head turns about the neck (yaw, then pitch): everything above the collar
+bool hHead = false;
+vec2 hHeadA = vec2(0.0);
+#ifndef USE_INSTANCING
+hHead = uPoseOn > 0.5 && position.y > 1.62 && (aLimb < 0.5 || aLimb > 4.5);
+hHeadA = uHead;
+#endif
+if (hHead) {
+  float cy = cos(hHeadA.y), sy = sin(hHeadA.y);
+  objectNormal = vec3(cy * objectNormal.x + sy * objectNormal.z, objectNormal.y, -sy * objectNormal.x + cy * objectNormal.z);
+  float cp = cos(hHeadA.x), sp = sin(hHeadA.x);
+  objectNormal = vec3(objectNormal.x, cp * objectNormal.y - sp * objectNormal.z, sp * objectNormal.y + cp * objectNormal.z);
+}
 if (hBelow) {
   float c = cos(hJoint), s = sin(hJoint);
   objectNormal = vec3(objectNormal.x, c * objectNormal.y - s * objectNormal.z, s * objectNormal.y + c * objectNormal.z);
@@ -220,6 +247,14 @@ vGarbShown = aPart > 15.5 ? (hTray ? 1.0 : 0.0) : (aPart < 4.5 || aPart > 14.5) 
 
 const VERT_MOVE = /* glsl */ `
 #include <begin_vertex>
+if (hHead) {
+  vec3 q = transformed - vec3(0.0, 1.62, 0.0);
+  float cy = cos(hHeadA.y), sy = sin(hHeadA.y);
+  q = vec3(cy * q.x + sy * q.z, q.y, -sy * q.x + cy * q.z);
+  float cp = cos(hHeadA.x), sp = sin(hHeadA.x);
+  q = vec3(q.x, cp * q.y - sp * q.z, sp * q.y + cp * q.z);
+  transformed = q + vec3(0.0, 1.62, 0.0);
+}
 if (hBelow) {
   float c = cos(hJoint), s = sin(hJoint);
   vec3 q = transformed - vec3(0.0, hJointY, 0.0);
@@ -289,9 +324,21 @@ export interface Outfit {
 }
 
 /** Material for one figure; returns setters for its walk cadence. */
-export function humanoidMaterial(o: Outfit): { material: THREE.MeshStandardMaterial; walk: THREE.Vector2 } {
+export interface HumanoidPose {
+  /** 1 to use the directed pose below, 0 for the walk cycle. */
+  on: { value: number };
+  /** Shoulders (x left, y right) and hips (z left, w right), radians about x (negative swings forward). */
+  limbs: THREE.Vector4;
+  /** Elbows (x, y) and knees (z, w). */
+  joints: THREE.Vector4;
+  /** Head pitch (negative looks up) and yaw. */
+  head: THREE.Vector2;
+}
+
+export function humanoidMaterial(o: Outfit): { material: THREE.MeshStandardMaterial; walk: THREE.Vector2; pose: HumanoidPose } {
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 });
   const walk = new THREE.Vector2(0, 0);
+  const pose: HumanoidPose = { on: { value: 0 }, limbs: new THREE.Vector4(), joints: new THREE.Vector4(), head: new THREE.Vector2() };
   dress(m, {
     uShirt: { value: o.shirt },
     uPants: { value: o.pants },
@@ -301,8 +348,12 @@ export function humanoidMaterial(o: Outfit): { material: THREE.MeshStandardMater
     uJacket: { value: o.jacket ?? new THREE.Color('#222') },
     uAccent: { value: o.accent ?? new THREE.Color('#800') },
     uGarb: { value: o.garb ?? 0 },
+    uPoseOn: pose.on,
+    uPose: { value: pose.limbs },
+    uJoint: { value: pose.joints },
+    uHead: { value: pose.head },
   });
-  return { material: m, walk };
+  return { material: m, walk, pose };
 }
 
 export const SKIN_TONES = ['#f3d2b8', '#eac0a0', '#dba67f', '#c68863', '#a86d48', '#8d5a36', '#6b4027', '#4e2e1c'];

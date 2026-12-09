@@ -11,8 +11,8 @@ import { getWorld } from '../state/store';
 import { glowSprite } from '../cosmos/planetTexture';
 import { nightUniform } from './City';
 import { playerState } from './explorerStore';
-import { NOISE_GLSL, env as envU } from './env';
-import { activeMood, moodSunDir } from './moods';
+import { NOISE_GLSL, env as envU, fixedClock } from './env';
+import { activeMood, moodState, moodSunDir } from './moods';
 
 /** Where the moon's light comes from at night: high and to one side, cool, for soft silhouettes. */
 const MOON_DIR = new THREE.Vector3(-0.45, 0.62, -0.32).normalize();
@@ -34,6 +34,7 @@ export function SkyWeather({ planet, system, quality, warm = false, cold = false
   const { scene, gl } = useThree();
   const envTimer = useRef(0);
   const envElev = useRef(99);
+  const envMood = useRef(-1);
   const envRT = useRef<THREE.WebGLRenderTarget | null>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
@@ -123,7 +124,14 @@ export function SkyWeather({ planet, system, quality, warm = false, cold = false
     if (scene.environment) scene.environmentIntensity = mood?.envIntensity ?? 0.42 * (0.22 + 0.78 * day);
     if (quality === 'high') {
       envTimer.current -= dt;
-      // refresh only when the light has actually changed (and never more than every 4 s)
+      // refresh only when the light has actually changed (and never more than every 4 s); with a
+      // fixed clock, whenever the preset changes
+      const moodKey = moodState.version;
+      if (fixedClock.t !== null && moodKey !== envMood.current) {
+        envMood.current = moodKey;
+        envTimer.current = 0;
+        envElev.current = 99;
+      }
       if (envTimer.current <= 0 && Math.abs(elev - envElev.current) > 0.03) {
         envTimer.current = 4;
         envElev.current = elev;
@@ -133,7 +141,9 @@ export function SkyWeather({ planet, system, quality, warm = false, cold = false
         scene.environment = rt.texture;
       }
     }
-    envU.uTime.value += dt;
+    // the shared shader clock: live, or fixed for deterministic frames (see env.ts)
+    if (fixedClock.t !== null) envU.uTime.value = fixedClock.t;
+    else envU.uTime.value += dt;
     envU.uDay.value = day;
     envU.uSky.value.copy(skyCols.horizon).lerp(skyCols.zenith, 0.45);
     // a preset's sky colour for reflections and clouds: its pale band, leaning to the zenith
@@ -180,7 +190,7 @@ export function SkyWeather({ planet, system, quality, warm = false, cold = false
       moonLight.current.target.updateMatrixWorld();
     }
     if (flash.current > 0) flash.current = Math.max(0, flash.current - dt * 3);
-    if (wx === 'storm' && Math.random() < dt * 0.15) flash.current = 1;
+    if (wx === 'storm' && !mood && fixedClock.t === null && Math.random() < dt * 0.15) flash.current = 1;
     if (hemi.current) {
       if (mood) {
         const pulse = mood.pulse ? 1 + mood.pulse * Math.sin(envU.uTime.value * 3.2) : 1;

@@ -4,14 +4,19 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Planet } from '../sim/types';
 import { CLOUD_SEA_LEVEL, type CloudCity } from './cloudCity';
-import { texturedMaterial } from './env';
+import { fixedClock, texturedMaterial } from './env';
 
 /**
  * Geometry for a floating platform complex: deck slabs with tapered
  * undersides, railed sky-bridges, anchor cables and lift-engine glows above
  * an animated cloud sea.
  */
-export function CloudPlatforms({ city, planet }: { city: CloudCity; planet: Planet }) {
+/**
+ * `offset` lifts and moves the whole complex (the director hangs it over a city); `sea: false`
+ * leaves out its cloud sea and `anchors: false` its anchor cables into it. All default to the
+ * explorer's own gas-giant visit.
+ */
+export function CloudPlatforms({ city, planet, offset, sea = true, anchors = true }: { city: CloudCity; planet: Planet; offset?: [number, number, number]; sea?: boolean; anchors?: boolean }) {
   const { deckGeo, underGeo, railGeo, cableGeo, glowGeo } = useMemo(() => {
     const deck: THREE.BufferGeometry[] = [];
     const under: THREE.BufferGeometry[] = [];
@@ -83,19 +88,19 @@ export function CloudPlatforms({ city, planet }: { city: CloudCity; planet: Plan
   const mats = useMemo(() => ({ deck: texturedMaterial('deck', { color: '#8a96a4', roughness: 0.55, metalness: 0.45 }), under: texturedMaterial('metal', { color: '#4a5562', roughness: 0.6, metalness: 0.6, side: THREE.DoubleSide }) }), []);
 
   return (
-    <group>
+    <group position={offset}>
       <mesh geometry={deckGeo} receiveShadow castShadow material={mats.deck} />
       <mesh geometry={underGeo} material={mats.under} />
       <mesh geometry={railGeo}>
         <meshStandardMaterial color="#c8d4e0" roughness={0.3} metalness={0.8} />
       </mesh>
-      <mesh geometry={cableGeo}>
+      <mesh geometry={cableGeo} visible={anchors}>
         <meshStandardMaterial color="#2a3038" roughness={0.7} metalness={0.5} />
       </mesh>
       <mesh geometry={glowGeo}>
         <meshBasicMaterial color="#9fe8ff" toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
-      <CloudSea planet={planet} />
+      {sea && <CloudSea planet={planet} />}
     </group>
   );
 }
@@ -155,7 +160,8 @@ function CloudSea({ planet }: { planet: Planet }) {
     });
   }, [planet]);
   useFrame((_, dt) => {
-    mat.uniforms.uTime.value += dt;
+    if (fixedClock.t !== null) mat.uniforms.uTime.value = fixedClock.t;
+    else mat.uniforms.uTime.value += dt;
   });
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, CLOUD_SEA_LEVEL, 0]} material={mat}>

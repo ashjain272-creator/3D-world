@@ -13,6 +13,13 @@ export const env = {
   uWind: { value: 1 },
 };
 
+/**
+ * A fixed clock for deterministic rendering (the director's frame-by-frame export): when `t` is
+ * set, shader time, traffic and drifting things are placed purely from it instead of advancing
+ * by frame deltas. Null (the default) keeps the explorer's live clock.
+ */
+export const fixedClock: { t: number | null } = { t: null };
+
 /** Shader detail tier: 2 = relief near the camera (high), 1 = texture only (medium), 0 = texture only (low). */
 export const detail = { level: 2 };
 export function setDetail(quality: 'low' | 'medium' | 'high'): void {

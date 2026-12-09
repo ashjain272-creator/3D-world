@@ -16,7 +16,7 @@
       "mood": "crisp_cloud_day",
       "camera": {
         "preset": "god_wide",
-        "from": {"a": "lumen", "face": "palace", "o": [-40, 18, 640]},
+        "from": {"a": "lumen", "face": "palace", "o": [-130, 30, 560]},
         "to": {"a": "lumen", "face": "palace", "o": [-140, 150, 430]},
         "lookFrom": {"a": "lumen", "o": [0, 100, 0]},
         "lookTo": {"a": "decks", "o": [0, -95, 0]},
@@ -92,8 +92,8 @@
       "mood": "golden_sunset",
       "camera": {
         "preset": "low_hero",
-        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 7.0]},
-        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 6.0]},
+        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 6.5]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 5.7]},
         "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.6, -0.5]},
         "lookTo": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.75, -0.5]},
         "fov": [50, 48]
@@ -203,8 +203,8 @@
       "mood": "golden_sunset",
       "camera": {
         "preset": "low_hero",
-        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 7.0]},
-        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 6.0]},
+        "from": {"a": "palaceCourt", "face": "decks", "o": [0.2, 0.75, 6.5]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.1, 0.95, 5.7]},
         "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.6, -0.5]},
         "lookTo": {"a": "palaceCourt", "face": "decks", "o": [0.2, 1.75, -0.5]},
         "fov": [50, 48]
@@ -243,7 +243,7 @@
       "mood": "industrial_haze",
       "camera": {
         "preset": "god_wide",
-        "from": {"a": "lumen", "face": "palace", "o": [-60, 20, 600]},
+        "from": {"a": "lumen", "face": "palace", "o": [-130, 30, 560]},
         "to": {"a": "lumen", "face": "palace", "o": [-150, 165, 410]},
         "lookFrom": {"a": "lumen", "o": [0, 110, 0]},
         "lookTo": {"a": "decks", "o": [0, -95, 0]},
@@ -329,7 +329,7 @@
       "mood": "crimson_alarm",
       "camera": {
         "preset": "god_wide",
-        "from": {"a": "lumen", "face": "palace", "o": [-40, 18, 640]},
+        "from": {"a": "lumen", "face": "palace", "o": [-130, 30, 560]},
         "to": {"a": "lumen", "face": "palace", "o": [-140, 150, 430]},
         "lookFrom": {"a": "lumen", "o": [0, 100, 0]},
         "lookTo": {"a": "decks", "o": [0, -95, 0]},
@@ -461,7 +461,7 @@
       "mood": "bioluminescent_night",
       "camera": {
         "preset": "god_wide",
-        "from": {"a": "lumen", "face": "palace", "o": [-60, 20, 600]},
+        "from": {"a": "lumen", "face": "palace", "o": [-130, 30, 560]},
         "to": {"a": "lumen", "face": "palace", "o": [-150, 165, 410]},
         "lookFrom": {"a": "lumen", "o": [0, 110, 0]},
         "lookTo": {"a": "decks", "o": [0, -95, 0]},

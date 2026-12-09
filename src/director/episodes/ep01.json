@@ -61,11 +61,11 @@
       "mood": "golden_sunset",
       "camera": {
         "preset": "tracking_walk",
-        "from": {"a": "palaceCourt", "face": "decks", "o": [-3.2, 1.4, 4.5]},
-        "to": {"a": "palaceCourt", "face": "decks", "o": [1.6, 1.4, 4.5]},
-        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-3.0, 1.3, 0]},
-        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [1.8, 1.3, 0]},
-        "fov": [46, 46]
+        "from": {"a": "palaceCourt", "face": "decks", "o": [-3.9, 1.5, 6.4]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [0.9, 1.5, 6.4]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-3.9, 1.2, -0.4]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [0.9, 1.2, -0.4]},
+        "fov": [48, 48]
       },
       "actors": [
         {
@@ -132,11 +132,11 @@
       "mood": "golden_sunset",
       "camera": {
         "preset": "macro_prop",
-        "from": {"a": "palaceCourt", "face": "decks", "o": [1.4, 1.7, 3.4]},
-        "to": {"a": "palaceCourt", "face": "decks", "o": [1.35, 1.8, 2.2]},
-        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [1.25, 1.75, -1.7]},
-        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [1.25, 1.85, -1.7]},
-        "fov": [34, 30]
+        "from": {"a": "palaceCourt", "face": "decks", "o": [1.45, 1.75, 3.8]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [1.45, 1.8, 2.8]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [1.45, 1.7, -1.7]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [1.45, 1.8, -1.7]},
+        "fov": [38, 34]
       },
       "props": [
         {
@@ -359,11 +359,11 @@
       "mood": "crimson_alarm",
       "camera": {
         "preset": "low_hero",
-        "from": {"a": "palaceCourt", "face": "decks", "o": [-0.4, 0.9, 3.4]},
-        "to": {"a": "palaceCourt", "face": "decks", "o": [-0.5, 1.0, 2.8]},
-        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-0.5, 1.6, 0]},
-        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [-0.5, 1.7, 0]},
-        "fov": [46, 44]
+        "from": {"a": "palaceCourt", "face": "decks", "o": [-0.4, 0.9, 6.4]},
+        "to": {"a": "palaceCourt", "face": "decks", "o": [-0.45, 1.0, 5.6]},
+        "lookFrom": {"a": "palaceCourt", "face": "decks", "o": [-0.45, 1.4, -0.2]},
+        "lookTo": {"a": "palaceCourt", "face": "decks", "o": [-0.45, 1.5, -0.2]},
+        "fov": [50, 48]
       },
       "actors": [
         {
@@ -422,11 +422,11 @@
       "mood": "bioluminescent_night",
       "camera": {
         "preset": "macro_prop",
-        "from": {"a": "island", "face": "lumen", "o": [0.65, 1.9, 10.4]},
-        "to": {"a": "island", "face": "lumen", "o": [0.6, 1.88, 11.6]},
+        "from": {"a": "island", "face": "lumen", "o": [0.6, 1.9, 7.6]},
+        "to": {"a": "island", "face": "lumen", "o": [0.6, 1.88, 8.6]},
         "lookFrom": {"a": "island", "face": "lumen", "o": [0.6, 1.85, 13.6]},
         "lookTo": {"a": "island", "face": "lumen", "o": [0.6, 1.85, 13.6]},
-        "fov": [36, 30]
+        "fov": [36, 34]
       },
       "props": [
         {
@@ -445,15 +445,15 @@
       "mood": "bioluminescent_night",
       "camera": {
         "preset": "low_hero",
-        "from": {"a": "lumen", "face": "palace", "o": [-30, 2, 30]},
-        "to": {"a": "lumen", "face": "palace", "o": [-24, 3, 24]},
-        "lookFrom": {"a": "lumen", "o": [0, 40, 0]},
-        "lookTo": {"a": "lumenTop", "o": [0, 0, 0]},
-        "fov": [54, 50]
+        "from": {"a": "island", "face": "lumen", "o": [4.5, 0.8, -24]},
+        "to": {"a": "island", "face": "lumen", "o": [3.6, 1.0, -21]},
+        "lookFrom": {"a": "island", "face": "lumen", "o": [0, 5, -7.5]},
+        "lookTo": {"a": "island", "face": "lumen", "o": [0, 7, -7.5]},
+        "fov": [46, 44]
       },
-      "actors": [{"id": "hero", "at": {"a": "lumen", "face": "palace", "o": [0, 0, 10.4]}, "faceTo": {"a": "lumen"}, "pose": "climb", "face": "clenched"}],
+      "actors": [{"id": "hero", "at": {"a": "island", "face": "lumen", "o": [0, 0.25, -7.5]}, "faceTo": {"a": "island"}, "pose": "climb", "face": "clenched"}],
       "words": ["ARI", "CLIMBS"],
-      "note": "Ari starts up the tower's foot as the decks glow above."
+      "note": "Ari starts up the Lumen spire on the lake island, its rings glowing above."
     },
     {
       "id": "e20_decks_night",

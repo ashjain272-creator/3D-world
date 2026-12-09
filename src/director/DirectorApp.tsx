@@ -190,19 +190,24 @@ function Director({ ep, set, onReady }: { ep: Episode; set: SetData; onReady: ()
           handProps.current.set(key, lp.group);
         }
       }
-      const cast = (shot.actors ?? []).map((x) => rigs.get(x.id)).filter((r): r is ActorRig => !!r);
+      // the key light falls on the actors, or else on the props in frame
+      const subjects = (shot.actors ?? []).map((x) => rigs.get(x.id)?.group.position).filter((p): p is THREE.Vector3 => !!p);
+      if (!subjects.length) for (const sp of shot.props ?? []) subjects.push(new THREE.Vector3(...resolvePoint(sp.at, a)));
       key.intensity = 0;
-      if (cast.length) {
+      if (subjects.length) {
         const c = new THREE.Vector3();
-        for (const r of cast) c.add(r.group.position);
-        c.divideScalar(cast.length).add(new THREE.Vector3(0, 1.4, 0));
+        for (const p of subjects) c.add(p);
+        c.divideScalar(subjects.length).add(new THREE.Vector3(0, 1.4, 0));
         const side = new THREE.Vector3().subVectors(c, pc.position).cross(new THREE.Vector3(0, 1, 0)).normalize();
         key.position.copy(pc.position).addScaledVector(side, -2.2).add(new THREE.Vector3(0, 2.2, 0));
         key.target.position.copy(c);
         key.target.updateMatrixWorld();
         const night = shot.mood === 'bioluminescent_night' || shot.mood === 'crimson_alarm';
         key.color.set(night ? '#9fd8ff' : '#ffd2a0');
-        key.intensity = night ? 18 : 70;
+        // the same light on the subject at any distance (the actors' shots are framed at about 6 m)
+        const fall = Math.min(4, Math.max(0.12, (key.position.distanceTo(c) / 6) ** 2));
+        key.distance = Math.max(30, key.position.distanceTo(c) * 2);
+        key.intensity = (night ? 18 : 70) * fall;
       }
       // props: built the first time their shot is shown
       for (const p of props.current.values()) p.group.visible = false;

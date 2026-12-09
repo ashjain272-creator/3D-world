@@ -5,7 +5,7 @@ import { createNoise2D } from 'simplex-noise';
 import { Rng } from '../sim/rng';
 import type { Layout } from './layout';
 import { MESH_INNER, MESH_OUTER, inFlat, meshAxis, mixHex, type TerrainData } from './terrain';
-import { BUMP_GLSL, NOISE_GLSL, detail, env } from './env';
+import { BUMP_GLSL, NOISE_GLSL, detail, env, stylizeWater } from './env';
 
 /**
  * The terrain's grid: even, as before, unless the map has an inner area (very large maps), where
@@ -142,6 +142,28 @@ export function TerrainMesh({ t, layout, waterColor }: { t: TerrainData; layout:
             turf *= 1.0 + (blades - 0.5) * 0.28 * near;
             diffuseColor.rgb = mix(bc, turf, green);
           }
+          // open sand (beaches, desert and the plains round the estates): broad wind-carved dunes
+          // in the shading (the walkable ground keeps its height), warm golden crests, cooler
+          // troughs and fine ripples across the wind
+          {
+            vec3 bc = diffuseColor.rgb;
+            float sandy = smoothstep(0.03, 0.12, bc.r - bc.b) * (1.0 - smoothstep(0.0, 0.06, bc.g - bc.r));
+            float flatG = smoothstep(0.82, 0.95, abs(normalize(vGN).y));
+            float dz = sandy * flatG;
+            if (dz > 0.01) {
+              vec2 P = vWPos.xz;
+              float duneH = efbm(vec2(P.x * 0.006 + efbm(P * 0.002) * 1.5, P.y * 0.011));
+              float dx1 = efbm(vec2((P.x + 2.0) * 0.006 + efbm(P * 0.002) * 1.5, P.y * 0.011)) - duneH;
+              float dz1 = efbm(vec2(P.x * 0.006 + efbm(P * 0.002) * 1.5, (P.y + 2.0) * 0.011)) - duneH;
+              float rip = sin(P.x * 1.4 + efbm(P * 0.05) * 6.0) * 0.5 + 0.5;
+              vec3 crest = vec3(1.0, 0.86, 0.6);
+              vec3 trough = vec3(0.86, 0.68, 0.48);
+              diffuseColor.rgb = mix(bc, bc * mix(trough, crest, smoothstep(0.35, 0.7, duneH)) * 1.08, dz * 0.75);
+              diffuseColor.rgb *= 1.0 - 0.05 * rip * dz * efade(max(length(fwidth(P)), 1e-4) * 3.0);
+              vec3 dn = normalize(vec3(-dx1 * 14.0, 1.0, -dz1 * 14.0));
+              normal = normalize(mix(normal, normalize((viewMatrix * vec4(dn, 0.0)).xyz), dz * 0.85));
+            }
+          }
           // relief: clumpy turf on flats, strata and cracks on steep ground
           float steep = 1.0 - smoothstep(0.55, 0.85, abs(normalize(vGN).y));
           float fw = max(length(fwidth(vWPos.xz)), 1e-4);
@@ -219,37 +241,9 @@ export function TerrainMesh({ t, layout, waterColor }: { t: TerrainData; layout:
   // Water: moving ripples in the normal, sky reflection at grazing angles.
   const waterMat = useMemo(() => {
     if (t.look.frozen) return iceMaterial();
-    const m = new THREE.MeshStandardMaterial({ color: waterColor, transparent: true, opacity: 0.86, roughness: 0.08, metalness: 0.1 });
-    m.customProgramCacheKey = () => m.uuid;
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = env.uTime;
-      shader.uniforms.uSky = env.uSky;
-      shader.uniforms.uDay = env.uDay;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nuniform float uTime;\nuniform float uDay;\nuniform vec3 uSky;\n${NOISE_GLSL}`)
-        .replace(
-          '#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
-          {
-            vec2 p = vWPos.xz;
-            vec2 gr = vec2(cos(p.x * 0.33 + uTime * 1.1), cos(p.y * 0.41 + uTime * 0.9)) * 0.05;
-            gr += vec2(cos(p.x * 1.3 - p.y * 0.7 + uTime * 1.7), cos(p.y * 1.5 + p.x * 0.6 - uTime * 1.4)) * 0.04;
-            gr += (vec2(evn(p * 2.2 + uTime * 0.6), evn(p * 2.2 - uTime * 0.5 + 40.0)) - 0.5) * 0.09;
-            normal = normalize((viewMatrix * vec4(normalize(vec3(-gr.x, 1.0, -gr.y)), 0.0)).xyz);
-          }`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          {
-            float fr = pow(1.0 - max(dot(normalize(vViewPosition), normal), 0.0), 3.0);
-            vec3 skyc = uSky * (0.12 + 0.88 * uDay);
-            diffuseColor.rgb = mix(diffuseColor.rgb * (0.75 + 0.35 * efbm(vWPos.xz * 0.05 + uTime * 0.02)), skyc, 0.15 + 0.7 * fr);
-            diffuseColor.a = mix(0.7, 0.97, fr);
-          }`,
-        );
-    };
+    // stylised open water (see env.ts): ripples, sky and sunset reflection, night light streaks
+    const base = new THREE.Color(waterColor);
+    const m = stylizeWater(new THREE.MeshStandardMaterial({ color: waterColor, transparent: true, opacity: 0.9, roughness: 0.08, metalness: 0.1 }), { edges: false, key: `land-${waterColor}`, deep: `#${base.clone().multiplyScalar(0.45).getHexString()}`, shallow: `#${base.getHexString()}` });
     return m;
   }, [waterColor, t.look.frozen]);
   // Hazy far ridgelines so the horizon has depth.

@@ -4,7 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GEOMETRY } from '../model/kit';
 import { makeModelMats, modelShadows } from '../model/materials';
-import { nightUniform } from './City';
+import { Uplights, nightUniform } from './City';
 import { type LodItem, type LodLevel, TiledInstances, drawDistance } from './lod';
 import { Html } from '@react-three/drei';
 import { type Estates, estatePlaces } from './modelEstates';
@@ -20,6 +20,8 @@ const FAR: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
   cone: new THREE.ConeGeometry(0.5, 1, 6).translate(0, 0.5, 0),
   hemi: new THREE.SphereGeometry(0.5, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2),
 };
+
+const POOL_GEO = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2);
 
 /** Low-poly stand-ins for the tiny pieces (food, glasses, cutlery) seen only close up. */
 const TINY: Partial<Record<keyof typeof GEOMETRY, THREE.BufferGeometry>> = {
@@ -67,9 +69,14 @@ function paintedBody(base: THREE.MeshStandardMaterial, mode: 'res' | 'glass' | '
           vec2 f = fract(vec2(u, vEW.y) / bay);
           ${mode === 'old' ? 'float win = step(0.3, f.x) * step(f.x, 0.7) * step(0.2, f.y) * step(f.y, 0.85) * step(1.0, cell.y) * side;' : 'float win = step(0.12, f.x) * step(f.x, 0.88) * step(0.15, f.y) * step(f.y, 0.75) * step(2.0, cell.y) * side;'}
           float h = eHash(vec3(cell, floor(vEN.x * 3.0 + vEN.z * 5.0)));
-          ${mode !== 'glass' ? 'float lit = step(0.18, h); vec3 lamp = mix(vec3(1.0, 0.72, 0.38), vec3(1.0, 0.88, 0.66), fract(h * 7.3));' : 'float lit = step(0.4, h); vec3 lamp = mix(vec3(0.56, 0.72, 0.91), vec3(0.75, 0.85, 0.96), fract(h * 7.3));'}
+          ${mode !== 'glass' ? 'float lit = step(0.25, h);' : 'float lit = step(0.32, h);'}
+          // the same mix as the near panes: mostly warm amber, some warm white, a little cyan,
+          // a dark plant-room floor every eleventh storey
+          float kL = fract(h * 7.3);
+          vec3 lamp = kL < 0.6 ? vec3(1.0, 0.64, 0.3) : kL < 0.85 ? vec3(1.0, 0.86, 0.66) : vec3(0.5, 0.86, 1.0);
+          lit *= 1.0 - step(10.0, mod(cell.y, 11.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.21, 0.26), win * 0.85);
-          totalEmissiveRadiance += lamp * win * lit * (0.06 + uNight * 1.2);
+          totalEmissiveRadiance += lamp * win * lit * (0.03 + uNight * 2.0);
         }`,
       );
   };
@@ -392,6 +399,41 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     },
     [traffic, carMat],
   );
+  // after dark: warm pools of light on the ground under the street lamps, and uplighting on the
+  // Needle and the tallest towers
+  const lampPools = useMemo(() => {
+    const items: LodItem[] = [];
+    const towers: { x: number; z: number; w: number; d: number; h: number; kind?: string }[] = [];
+    for (const e of data.estates) {
+      if (e.site.kind === 'downtown') towers.push({ x: e.site.x, z: e.site.z - 60, w: 44, d: 44, h: 700, kind: 'supertall' });
+      for (const g of e.kit.groupList()) {
+        if (g.mat !== 'glow' || g.shape !== 'sphere') continue;
+        for (const it of g.items) {
+          const y = it.m.elements[13];
+          const ext = Math.hypot(it.m.elements[0], it.m.elements[1], it.m.elements[2]);
+          if (y < 3.5 || y > 9.5 || ext > 1.2) continue;
+          const x = e.site.x + it.m.elements[12];
+          const z = e.site.z + it.m.elements[14];
+          items.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, y0 + 0.28, z), new THREE.Quaternion(), new THREE.Vector3(6.5, 1, 6.5)), x, z });
+        }
+      }
+    }
+    return { items, towers };
+  }, [data, y0]);
+  const poolMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uNight: nightUniform, uCol: { value: new THREE.Color('#ffc890') } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uNight; uniform vec3 uCol; varying vec2 vUv; void main(){ float d = length(vUv); float a = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(uCol * a * uNight * 0.6, 1.0); }',
+      }),
+    [],
+  );
+  useEffect(() => () => poolMat.dispose(), [poolMat]);
+  const poolLevels = useMemo<LodLevel[]>(() => [{ geometry: POOL_GEO, material: poolMat, maxDist: 700, groundScale: 0.6 }], [poolMat]);
   const { camera, clock } = useThree();
   const poseMats = useMemo(() => data.estates.map((e) => e.movers.map(() => new THREE.Matrix4())), [data]);
   const tmp = useMemo(() => ({ pose: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), out: new THREE.Matrix4(), up: new THREE.Vector3(0, 1, 0), zero: new THREE.Matrix4().makeScale(0, 0, 0), quarter: new THREE.Matrix4().makeRotationY(Math.PI / 2) }), []);
@@ -473,8 +515,8 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
     }
     const n = nightUniform.value;
     // the demo's day and dusk settings, blended by the game's night
-    (mats.window as THREE.MeshStandardMaterial).emissiveIntensity = 0.12 + n * 1.58;
-    (mats.water as THREE.MeshStandardMaterial).emissiveIntensity = 0.15 + n * 0.75;
+    (mats.window as THREE.MeshStandardMaterial).emissiveIntensity = 0.04 + n * 2.4;
+    (mats.water as THREE.MeshStandardMaterial).emissiveIntensity = 0.06 + n * 0.22;
     (mats.glow as THREE.MeshBasicMaterial).color.setScalar(0.9 + n * 0.7);
   });
   return (
@@ -489,6 +531,8 @@ export function ModelEstates({ data, y0, quality }: { data: Estates; y0: number;
         <TiledInstances key={s.key} items={s.items} levels={s.levels} tileSize={240} name={s.key} />
       ))}
       <primitive object={traffic.fleet.group} />
+      {lampPools.items.length > 0 && <TiledInstances items={lampPools.items} levels={poolLevels} tileSize={240} name="estate-lamp-pools" />}
+      <Uplights buildings={lampPools.towers} y={y0} />
       {showrooms.map((sr, i) => (
         <group key={i}>
           <primitive object={sr.body} />

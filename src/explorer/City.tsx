@@ -54,12 +54,14 @@ function farBuildingMaterial(ground: { value: number }) {
           vec2 f = vec2(fract(u / 3.4), fract((vFW.y - uGround) / 3.4));
           float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.2, f.y) * step(f.y, 0.78) * step(1.0, cell.y);
           float h = fcHash(vec3(cell, floor(vFN.x * 2.0 + vFN.z * 3.0)));
-          float lit = step(1.0 - 0.55 * (0.15 + 0.55 * uNight), h);
-          vec3 lamp = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.82, 0.6), step(0.9, fract(h * 7.3)));
+          float lit = step(1.0 - 0.55 * (0.15 + 0.55 * uNight), h) * (1.0 - step(10.0, mod(cell.y, 11.0)));
+          // mostly warm amber rooms, some warm white, a few cool cyan; a dark plant-room floor every eleventh storey
+          float kL = fract(h * 7.3);
+          vec3 lamp = kL < 0.6 ? vec3(1.0, 0.64, 0.3) : kL < 0.85 ? vec3(1.0, 0.86, 0.66) : vec3(0.5, 0.86, 1.0);
           // window glass darker than the frames, so a far tower reads as a building by day too
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.03, 0.05, 0.08), win * side * 0.75);
           // a faint sheen by day; lit rooms (and nothing else) after dark
-          totalEmissiveRadiance = totalEmissiveRadiance * 0.04 * (1.0 - uNight) + lamp * win * lit * side * uNight * 0.75 * (0.6 + 0.4 * fract(h * 13.1));
+          totalEmissiveRadiance = totalEmissiveRadiance * 0.04 * (1.0 - uNight) + lamp * win * lit * side * uNight * 2.0 * (0.6 + 0.4 * fract(h * 13.1));
         }`,
       );
   };
@@ -94,7 +96,9 @@ function windowMaterial(opts: { style: 'glass' | 'timber'; floor: number; col: n
     float r = eh21(id + bh * 91.0);
     float residential = step(0.35, fract(bh * 13.7));
     float occ = mix(0.42, mix(0.12, 0.42, residential), uNight);
-    float lit = step(1.0 - occ, apt);
+    // a dark plant-room floor every eleventh storey, and now and then a whole floor unlit
+    float floorN = floor(hy / max(0.1, ${opts.floor.toFixed(2)}));
+    float lit = step(1.0 - occ, apt) * (1.0 - step(10.0, mod(floorN + floor(bh * 11.0), 11.0))) * step(0.12, eh21(vec2(floorN, bh * 57.0)));
     float blind = step(0.55, fract(apt * 5.3)) * step(0.5 + 0.3 * fract(apt * 9.1), f.y);
     float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.5);
     // each tower has its own glazing: the base tint, bronze, teal or deep blue
@@ -121,10 +125,11 @@ function windowMaterial(opts: { style: 'glass' | 'timber'; floor: number; col: n
     fRelief = mix(fRelief, 0.55 + 0.45 * smoothstep(3.5, 2.6, hy), shop);
     // interior light colour: mostly warm lamps, some cool office light, the odd flickering screen
     float kindL = fract(apt * 7.13);
-    vec3 litCol = kindL < 0.62 ? vec3(1.0, 0.7, 0.42) : kindL < 0.86 ? vec3(1.0, 0.86, 0.68) : kindL < 0.95 ? vec3(0.78, 0.88, 1.0) : vec3(0.45, 0.62, 1.0) * (0.7 + 0.3 * sin(uTime * 7.0 + apt * 40.0));
+    vec3 litCol = kindL < 0.6 ? vec3(1.0, 0.64, 0.3) : kindL < 0.85 ? vec3(1.0, 0.86, 0.66) : kindL < 0.97 ? vec3(0.5, 0.86, 1.0) : vec3(0.45, 0.62, 1.0) * (0.7 + 0.3 * sin(uTime * 7.0 + apt * 40.0));
     // a room is brightest near the ceiling light and falls off towards the sill
     float room = 0.45 + 0.55 * smoothstep(0.3, 0.9, f.y) * (1.0 - 0.6 * abs(f.x - 0.5));
-    totalEmissiveRadiance += litCol * win * lit * (0.02 + uNight * 0.55) * room * (1.0 - 0.7 * blind) * (0.55 + 0.45 * fract(apt * 3.7));
+    // lit rooms at HDR level after dark, so they (and only they) bloom
+    totalEmissiveRadiance += litCol * win * lit * (0.02 + uNight * 1.9) * room * (1.0 - 0.7 * blind) * (0.55 + 0.45 * fract(apt * 3.7));
     float open = step(0.3, eh21(vec2(floor(sc.x), bh * 13.0)));
     totalEmissiveRadiance += vec3(1.0, 0.82, 0.6) * shop * open * (0.04 + uNight * 0.5) * (0.7 + 0.3 * evn(vec2(hc * 1.3, hy * 2.0)));
     // civic accent: a light line above the shopfronts and one under the parapet
@@ -674,6 +679,7 @@ export function City({ layout, t, quality, civColor }: { layout: Layout; t: Terr
       <Instanced items={groups.signs} geometry={unitBox} material={mats.sign} />
       {layout.style === 'futuristic' && <SkyTraffic streets={layout.streets} y={y0} quality={quality} civColor={civColor} />}
       <ContactShadows buildings={layout.buildings} y={y0} />
+      <Uplights buildings={layout.buildings} y={y0} />
       <TiledInstances items={furniture.boxes} levels={furnitureLevels} tileSize={90} name="furniture" />
       <Instanced items={furniture.lit} geometry={unitBox} material={mats.sign} />
       {lineGeo && <mesh geometry={lineGeo} material={mats.glow} />}
@@ -1473,7 +1479,7 @@ function LightPools({ lights, y, style }: { lights: [number, number][]; y: numbe
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uNight: nightUniform, uCol: { value: new THREE.Color(style === 'futuristic' ? '#bfe0ff' : '#ffb466') } },
+      uniforms: { uNight: nightUniform, uCol: { value: new THREE.Color(style === 'futuristic' ? '#ffd2a0' : '#ffb466') } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform float uNight; uniform vec3 uCol; varying vec2 vUv; void main(){ float d = length(vUv); float a = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(uCol * a * uNight * 0.55, 1.0); }',
     });
@@ -1482,6 +1488,51 @@ function LightPools({ lights, y, style }: { lights: [number, number][]; y: numbe
   useEffect(() => () => mat.dispose(), [mat]);
   const items = useMemo(() => lights.map(([x, z]) => ({ m: mat4(x + 3, y + 0.12, z + 3, 7.5) })), [lights, y]);
   return <Instanced items={items} geometry={poolGeo} material={mat} />;
+}
+
+const upGeo = new THREE.CylinderGeometry(1, 1.06, 1, 32, 1, true).translate(0, 0.5, 0);
+/**
+ * Warm architectural uplighting after dark: a wash of light up the lower floors of the tallest
+ * towers (the landmark spire among them) and a pool on the plaza at their feet, so their
+ * silhouettes read against the night sky.
+ */
+export function Uplights({ buildings, y }: { buildings: { x: number; z: number; w: number; d: number; h: number; kind?: string }[]; y: number }) {
+  const mats = useMemo(
+    () => ({
+      wash: new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uNight: nightUniform, uCol: { value: new THREE.Color('#ffb46a') } },
+        vertexShader: 'varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uNight; uniform vec3 uCol; varying float vY; void main(){ float a = pow(1.0 - vY, 2.4); gl_FragColor = vec4(uCol * a * uNight * 0.9, 1.0); }',
+      }),
+      pool: new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uNight: nightUniform, uCol: { value: new THREE.Color('#ffc890') } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float uNight; uniform vec3 uCol; varying vec2 vUv; void main(){ float d = length(vUv); float a = pow(max(0.0, 1.0 - d), 1.8); gl_FragColor = vec4(uCol * a * uNight * 0.6, 1.0); }',
+      }),
+    }),
+    [],
+  );
+  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  const items = useMemo(() => {
+    const tall = buildings.filter((b) => b.kind === 'supertall' || b.h > 140);
+    const wash = tall.map((b) => ({ m: new THREE.Matrix4().compose(new THREE.Vector3(b.x, y + 0.2, b.z), new THREE.Quaternion(), new THREE.Vector3(Math.max(b.w, b.d) * 0.62, Math.min(46, b.h * 0.22), Math.max(b.w, b.d) * 0.62)) }));
+    const pool = tall.map((b) => ({ m: mat4(b.x, y + 0.15, b.z, Math.max(b.w, b.d) * 1.6 + 10) }));
+    return { wash, pool };
+  }, [buildings, y]);
+  if (!items.wash.length) return null;
+  return (
+    <>
+      <Instanced items={items.wash} geometry={upGeo} material={mats.wash} />
+      <Instanced items={items.pool} geometry={poolGeo} material={mats.pool} />
+    </>
+  );
 }
 
 function mat4(x: number, y: number, z: number, s: number): THREE.Matrix4 {

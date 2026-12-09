@@ -98,7 +98,7 @@ export function ExplorerScene(p: Props) {
         {quality !== 'low' && <AdaptiveResolution maxDpr={quality === 'high' ? 2 : 1.5} />}
         {p.settlement && <Inhabitants settlementId={p.settlement.id} layout={p.layout} t={p.terrain} onPick={p.onPick} spots={spots} floor={p.estates?.surface} />}
         {(p.settlement || p.cloud) && <Crowd layout={p.layout} t={p.terrain} population={p.settlement?.population ?? 3000} quality={quality} planetId={p.planet.id} />}
-        <PostFX quality={quality} bloom={0.6} threshold={0.82} grade={1} />
+        <PostFX quality={quality} bloom={0.5} threshold={1.05} grade={1} />
         <Player t={p.terrain} layout={p.layout} colliders={p.colliders} onInteract={p.onInteract} spawnKey={p.locationKey} surface={surface} blocked={p.highways?.blocked} />
       </Suspense>
     </Canvas>

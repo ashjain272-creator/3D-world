@@ -85,11 +85,19 @@ uniform vec3 uSun;
 uniform vec3 uSunDir;
 uniform float uSunSize;
 uniform float uDay;
+uniform vec3 uMid;
+uniform float uMidW;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
   float up = d.y;
   vec3 col = up >= 0.0 ? mix(uHorizon, uZenith, pow(up, 0.55)) : mix(uHorizon, uGround, pow(min(1.0, -up * 4.0), 0.6));
+  // a cinematic sky (see moods.ts) passes through a pale band between a warm horizon and a deep
+  // zenith, instead of mixing the two into grey-lavender
+  if (up >= 0.0 && uMidW > 0.0) {
+    vec3 two = mix(mix(uHorizon, uMid, smoothstep(0.0, 0.22, up)), uZenith, smoothstep(0.12, 0.85, up));
+    col = mix(col, two, uMidW);
+  }
   float s = max(dot(d, normalize(uSunDir)), 0.0);
   // sun disc, inner glow and broad atmospheric scattering around the sun
   col += uSun * (smoothstep(1.0 - uSunSize, 1.0 - uSunSize * 0.6, s) * 6.0 + pow(s, 48.0) * 0.55 + pow(s, 6.0) * 0.18) * (0.25 + uDay * 0.75);

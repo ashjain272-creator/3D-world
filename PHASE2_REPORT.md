@@ -1321,3 +1321,63 @@ Each figure is per frame, shadow pass included.
 
 Screenshots: `docs/screenshots/round21/`.
 
+
+## A cinematic look: night that is dark, golden hour, HDR lights, stylised water and clouds
+
+**How it rendered before**
+- **Tone mapping:** ACES Filmic (exposure 0.9). On medium and high the composer's own ACES pass does it.
+- **Lights:** one shadow-casting sun that followed the player (up to 2.6). There was a separate moon at 0.42 with no shadows, and a hemisphere fill of 0.12 + 0.38 × day.
+- **Night spill:** a cool 22-intensity point light around the player at night, and an environment map at a constant 0.42 day or night.
+- **Fog:** linear, in the horizon colour and then tinted for weather and climate, so it no longer matched the sky. That mismatch was the grey band.
+- **Water:** flat turquoise in the estates and districts, with an emissive that brightened at night.
+- **Windows:** mostly cool white, and at most about 0.55 in the city.
+- **Bloom:** threshold 0.82, so daylit surfaces bloomed.
+
+**What changed**
+- **Night is night (`SkyWeather`):**
+  - After dusk the shadow-casting light becomes a low, cool, dim moon (0.36, `#86a4ff`), so silhouettes keep soft shadows at no extra cost.
+  - The hemisphere fill drops to about 0.04, and environment reflections fade to about a fifth.
+  - The night spill around the player is warm and weaker (9).
+  - The lagoon and pools no longer brighten after dark.
+- **Lamps and uplights:**
+  - Warm pools of light lie under the estates' street lamps. The city's futuristic lamp pools are warm instead of blue.
+  - The supertalls (Lumen Tower among them) and the Needle get a warm wash up their lower floors and a pool of light on the plaza at their feet (`Uplights`).
+- **Four presets (`moods.ts`):** `golden_hour`, `crisp_stylized_day`, `cinematic_night` and `crimson_alarm`.
+  - Choose one with `?mood=…` in the URL, or `window.__genesis.mood('…')`. With none, the sky follows the clock as before.
+  - Each preset sets the sun's height, angle and colour, the moon, the fill, the zenith, horizon and pale midband of the sky, the haze, the reflections, the colour grade and the bloom.
+  - **golden_hour:** an amber sun about 21° up with crisp shadows, a cool sky-blue fill, a warm scattering haze, and a sky passing from gold through a pale band to deep blue.
+- **The horizon band is gone:** the sky dome's horizon is set to the fog's own colour every frame, so distant ground melts into the sky by day and by night.
+- **Windows (estate panes, painted far bodies, city near and far facades):**
+  - About 60% warm amber, 25% warm white and 15% cool cyan.
+  - Some rooms are dark, whole floors go unlit here and there, and every eleventh storey is a dark plant-room band.
+  - Lit panes go to HDR levels (about 2), so only lights bloom.
+- **Post-processing (`PostFX`):**
+  - Bloom with mipmap blur, thresholded at 1.05 (intensity 0.5, a little stronger at night).
+  - ACES, then a grade with an S-curve, vibrance and split toning that follow the preset.
+  - A subtle vignette on medium and high; SMAA on high.
+- **Stylised water (`stylizeWater` in `env.ts`, for the estates, the city's pools and lakes, the sea and the open water):**
+  - ripples driven by the shared clock;
+  - Fresnel reflection of the sky (sunset gold by day, deep navy at night);
+  - after dark, warm streaks of reflected tower light stretched towards the viewer;
+  - darker towards the middle of a basin, with a crisp light line at its edges, and a gentle in-water glow so pools stay vivid;
+  - soft additive mist and bright droplets round the lagoon's fountain jets.
+- **Clouds and ground:**
+  - Layered flat-bottomed cumulus at about 260 m and 620 m drift with the clock and wrap round the viewer, lit warm on the sun side and dark at night.
+  - Open sand gets wind-carved dune shading with golden crests and cooler troughs. It is shading only, so the walkable ground keeps its height.
+
+**Verification**
+- Typecheck is clean, and the full suite passes (110 tests, including a new `tests/look.test.ts` for the presets and the water shader).
+- **9:16 screenshots** (1080×1920, HUD off, high quality, software WebGL), before and after:
+  1. Lumen Tower, golden hour;
+  2. Lumen Tower, night;
+  3. airport to skyline, golden hour;
+  4. the Residences compound, golden hour.
+- The after set also has the skyline in `crisp_stylized_day` and `crimson_alarm`.
+- Before shots use the clock (16:36, 23:00); after shots use the presets.
+- Files are in `docs/screenshots/look/`: `baseline/` is before, `after/` is after, `diff/` is side by side.
+
+**Limits**
+- The Lumen Tower shots look up from the lagoon, so the water itself is barely in frame.
+- The fountain mist is on the city lagoon only, not the estate fountain.
+- The aurora on cold worlds shows only with no preset or at night.
+- Frame rates on a real GPU were not re-measured.

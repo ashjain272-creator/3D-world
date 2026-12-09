@@ -164,3 +164,84 @@ export function texturedMaterial(surface: Surface, params: THREE.MeshStandardMat
   };
   return m;
 }
+
+/**
+ * Stylised reflective water for a standard material (pools, lagoons, fountain basins, lakes):
+ * - ripples in the normal, moving with the shared clock (so they are a pure function of time);
+ * - Fresnel: at grazing angles the surface takes the sky's colour (sunset gold by day, deep
+ *   navy at night), and after dark long warm streaks shimmer on it, reflected tower light
+ *   stretched towards the viewer;
+ * - depth: darker towards the middle of a basin, with a crisp light line along its edges
+ *   (`edges`: the piece's own geometry spans -0.5..0.5 across, as the model kit's boxes and
+ *   cylinders do; off for open water planes).
+ */
+export function stylizeWater(m: THREE.MeshStandardMaterial, opts: { edges: boolean; key: string; deep?: string; shallow?: string }): THREE.MeshStandardMaterial {
+  const deep = new THREE.Color(opts.deep ?? '#0b3a52');
+  const shallow = new THREE.Color(opts.shallow ?? '#2a9cc0');
+  m.customProgramCacheKey = () => `stylized-water|${opts.key}|${opts.edges}`;
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = env.uTime;
+    shader.uniforms.uSky = env.uSky;
+    shader.uniforms.uDay = env.uDay;
+    shader.uniforms.uSunC = env.uSun;
+    shader.uniforms.uDeep = { value: deep };
+    shader.uniforms.uShallow = { value: shallow };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWW;\nvarying vec2 vWL;')
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        #ifdef USE_INSTANCING
+          vWW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vWW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif
+        vWL = position.xz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWW;\nvarying vec2 vWL;\nuniform float uTime;\nuniform float uDay;\nuniform vec3 uSky;\nuniform vec3 uSunC;\nuniform vec3 uDeep;\nuniform vec3 uShallow;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec2 p = vWW.xz;
+          vec2 gr = vec2(cos(p.x * 0.6 + uTime * 1.3), cos(p.y * 0.7 + uTime * 1.1)) * 0.035;
+          gr += vec2(cos(p.x * 2.1 - p.y * 1.3 + uTime * 2.2), cos(p.y * 2.4 + p.x * 0.9 - uTime * 1.9)) * 0.03;
+          gr += (vec2(evn(p * 3.0 + uTime * 0.7), evn(p * 3.0 - uTime * 0.6 + 40.0)) - 0.5) * 0.08;
+          vec3 wn = normalize((viewMatrix * vec4(normalize(vec3(-gr.x, 1.0, -gr.y)), 0.0)).xyz);
+          // only the top face ripples (a basin's sides stay flat)
+          float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+          if (up > 0.6) normal = wn;
+        }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          vec3 V = normalize(vViewPosition);
+          float fr = pow(1.0 - max(dot(V, normal), 0.0), 3.0);
+          float night = 1.0 - uDay;
+          ${opts.edges ? 'float e = clamp(1.0 - max(abs(vWL.x), abs(vWL.y)) * 2.0, 0.0, 1.0);' : 'float e = 0.6;'}
+          // deeper towards the middle, a lighter shelf near the edges
+          vec3 body = mix(uShallow, uDeep, smoothstep(0.04, 0.85, e)) * (0.85 + 0.25 * efbm(vWW.xz * 0.08 + uTime * 0.02));
+          vec3 skyR = mix(vec3(0.02, 0.04, 0.09), uSky * 1.05, uDay) + uSunC * 0.08 * uDay;
+          diffuseColor.rgb = mix(body, skyR, 0.18 + 0.72 * fr);
+          // light scattered up through the water keeps pools vivid in any light
+          totalEmissiveRadiance += body * ${opts.edges ? '0.3' : '0.12'} * uDay * (1.0 - fr);
+          // after dark: warm reflected tower light, stretched into streaks towards the viewer
+          vec3 toCam = cameraPosition - vWW;
+          vec2 along = normalize(toCam.xz + 1e-4);
+          vec2 across = vec2(-along.y, along.x);
+          float sa = dot(vWW.xz, across);
+          float sl = dot(vWW.xz, along);
+          float streak = pow(evn(vec2(sa * 0.45, sl * 0.035 - uTime * 0.05)), 5.0) * (0.6 + 0.4 * evn(vec2(sa * 2.0, sl * 0.4 + uTime * 0.6)));
+          totalEmissiveRadiance += vec3(1.0, 0.7, 0.38) * streak * night * (0.4 + 1.6 * fr) * 1.6;
+          // a crisp bright line where the water meets its basin
+          float rim = ${opts.edges ? '1.0 - smoothstep(0.0, 0.045, e)' : '0.0'};
+          totalEmissiveRadiance += mix(vec3(0.9, 0.95, 1.0) * 0.35, vec3(0.6, 0.9, 1.0) * 1.3, night) * rim;
+          diffuseColor.a = mix(0.82, 0.98, fr);
+        }`,
+      );
+  };
+  return m;
+}

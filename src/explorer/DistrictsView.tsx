@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { TiledInstances, distanceScale, type LodLevel } from './lod';
-import { env, foliageMaterial, texturedMaterial } from './env';
+import { env, foliageMaterial, stylizeWater, texturedMaterial } from './env';
 import { frondsGeo, palmTrunkGeo } from './flora';
 import { nightUniform } from './City';
 import type { DMat, DPiece, DShape, DistrictData } from './districts';
@@ -331,7 +331,7 @@ export function Districts({ data, quality, y0 = 0 }: { data: DistrictData; quali
   const seaY = y0 - 0.85;
   const shadows = quality === 'high';
   // the open sea: deep Gulf teal, glossy so it catches the sky
-  const seaMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1d6f8c", roughness: 0.12, metalness: 0.35 }), []);
+  const seaMat = useMemo(() => stylizeWater(new THREE.MeshStandardMaterial({ color: '#1d6f8c', roughness: 0.1, metalness: 0.3, transparent: true }), { edges: false, key: 'sea', deep: '#0c4a66', shallow: '#1d7a96' }), []);
   const mats = useMemo<Record<DMat, THREE.Material>>(
     () => ({
       plaster: texturedMaterial('plaster', { color: '#ffffff', roughness: 0.85 }),
@@ -350,7 +350,7 @@ export function Districts({ data, quality, y0 = 0 }: { data: DistrictData; quali
       // window glass: dark and reflective by day, warm interior light after dark
       glass: windowGlass(),
       // pools and fountains glow turquoise from underwater lights at night
-      water: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.04, metalness: 0.15, emissive: new THREE.Color('#2ab8e0'), emissiveIntensity: 0.12 }),
+      water: stylizeWater(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.05, metalness: 0.12, emissive: new THREE.Color('#2ab8e0'), emissiveIntensity: 0.12 }), { edges: true, key: 'districts', deep: '#0c6a92', shallow: '#46c8e4' }),
       leaf: foliageMaterial({ flat: true, double: true, sway: 0.06 }),
       lawn: texturedMaterial('cloth', { color: '#ffffff', roughness: 1 }),
       glow: new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
@@ -386,7 +386,7 @@ export function Districts({ data, quality, y0 = 0 }: { data: DistrictData; quali
   useFrame(() => {
     const n = nightUniform.value;
     glassNight.value = n;
-    (mats.water as THREE.MeshStandardMaterial).emissiveIntensity = 0.12 + n * 0.6;
+    (mats.water as THREE.MeshStandardMaterial).emissiveIntensity = 0.06 + n * 0.2;
     (mats.atrium as THREE.MeshStandardMaterial).emissiveIntensity = 0.05 + n * 0.75;
     (mats.lit as THREE.MeshStandardMaterial).emissiveIntensity = n * 0.32;
     // gold leaf catches the floodlights after dark: domes, finials and gilding glow warm

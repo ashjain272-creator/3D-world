@@ -296,8 +296,13 @@ function lake(out: DistrictData, add: Add, l: CityFeatures['lakes'][number], r: 
       const fx = l.x + Math.cos(t) * (l.rx - 4);
       const fz = l.z + Math.sin(t) * (l.rz - 3);
       if (l.island && Math.hypot(fx - l.x, fz - l.z) < l.island + 2) continue;
-      add('cone', 'beam', fx, 0.2, fz, 1.2, 4 + r(q) * 6, 1.2, '#e8f6ff');
+      const jh = 4 + r(q) * 6;
+      add('cone', 'beam', fx, 0.2, fz, 1.2, jh, 1.2, '#e8f6ff');
       add('cyl', 'glow', fx, 0.25, fz, 0.5, 0.06, 0.5, '#bfe8ff');
+      // a soft mist round the foot of each jet, and a few bright droplets catching the light
+      add('sphere', 'beam', fx, 0.5, fz, 3.4, 1.6, 3.4, '#f0f8ff');
+      add('sphere', 'beam', fx, jh * 0.85, fz, 1.8, 1.4, 1.8, '#ffffff');
+      for (let k = 0; k < 3; k++) add('sphere', 'glow', fx + (r(q * 7 + k) - 0.5) * 1.6, 0.6 + r(q * 11 + k) * jh * 0.8, fz + (r(q * 13 + k) - 0.5) * 1.6, 0.09, 0.09, 0.09, '#f4fbff');
     }
     add('box', 'wood', l.x, 0.2, l.z + l.rz + 2.5, l.rx * 1.2, 0.2, 3.5, '#a07a52');
   } else {

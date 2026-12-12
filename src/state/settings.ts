@@ -1,4 +1,6 @@
 export type Quality = 'low' | 'medium' | 'high';
+/** How the explorer is played: chosen once by the player (never guessed), changeable in Settings. */
+export type InputMode = 'unset' | 'desktop' | 'touch';
 
 export interface Settings {
   quality: Quality;
@@ -13,6 +15,9 @@ export interface Settings {
   /** Procedural ambient sound (WebAudio). Off by default. */
   audioEnabled: boolean;
   audioVolume: number;
+  inputMode: InputMode;
+  /** Touch look speed (touch mode). */
+  touchSensitivity: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +32,8 @@ export const DEFAULT_SETTINGS: Settings = {
   uiRefreshHz: 4,
   audioEnabled: false,
   audioVolume: 0.6,
+  inputMode: 'unset',
+  touchSensitivity: 1,
 };
 
 const KEY = 'genesis.settings.v1';

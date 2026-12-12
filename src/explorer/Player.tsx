@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useApp } from '../state/store';
-import { playerCommands, playerState, sceneDebug, useExplorer } from './explorerStore';
+import { playerCommands, playerState, sceneDebug, touchInput, useExplorer } from './explorerStore';
 import { carMaterial, sharedCarGeometry } from './carModels';
 import { CAR, type CarState, type MetroRide, boardAt, stationExit, stationNear, stepCar, trainAt } from './vehicle';
 import { resolveCollisionsGrid, type ColliderGrid, type Layout } from './layout';
@@ -32,6 +32,8 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
   const st = useRef({ x: layout.spawn.x, z: layout.spawn.z, y: 0, vy: 0, yaw: Math.PI, pitch: 0.32, dist: 13, grounded: true });
   const sens = useApp((s) => s.settings.mouseSensitivity);
   const invert = useApp((s) => s.settings.invertY);
+  const touch = useApp((s) => s.settings.inputMode === 'touch');
+  const touchSens = useApp((s) => s.settings.touchSensitivity);
   const firstPerson = useExplorer((s) => s.firstPerson);
   const talking = useExplorer((s) => s.talkingId);
   const dragging = useRef(false);
@@ -82,12 +84,21 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
+    el.addEventListener('contextmenu', ctx);
+    // touch mode: the on-screen controls drive everything; no pointer lock, and the mouse events a
+    // browser makes up from taps never turn the camera
+    if (touch)
+      return () => {
+        window.removeEventListener('keydown', down);
+        window.removeEventListener('keyup', up);
+        window.removeEventListener('blur', blur);
+        el.removeEventListener('contextmenu', ctx);
+      };
     window.addEventListener('mousemove', move);
     el.addEventListener('mousedown', mdown);
     window.addEventListener('mouseup', mup);
     el.addEventListener('dblclick', click);
     el.addEventListener('wheel', wheel, { passive: true });
-    el.addEventListener('contextmenu', ctx);
     document.addEventListener('pointerlockchange', lockChange);
     return () => {
       window.removeEventListener('keydown', down);
@@ -102,7 +113,7 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
       document.removeEventListener('pointerlockchange', lockChange);
       if (document.pointerLockElement === el) document.exitPointerLock();
     };
-  }, [gl, onInteract, sens, invert]);
+  }, [gl, onInteract, sens, invert, touch]);
 
   const tmp = useRef(new THREE.Vector3());
   const clockRef = useRef(0);
@@ -112,6 +123,26 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
     const s = st.current;
     const k = keys.current;
     const frozen = !!talking;
+    // touch: look drag, zoom and the vehicle button
+    const ti = touchInput;
+    if (touch) {
+      if (ti.lookDX || ti.lookDY) {
+        s.yaw -= ti.lookDX * 0.005 * touchSens;
+        s.pitch = THREE.MathUtils.clamp(s.pitch + ti.lookDY * 0.004 * touchSens * (invert ? -1 : 1), -0.6, 1.25);
+        ti.lookDX = 0;
+        ti.lookDY = 0;
+      }
+      if (ti.zoom) {
+        s.dist = THREE.MathUtils.clamp(s.dist + ti.zoom, 4, 60);
+        ti.zoom = 0;
+      }
+      if (ti.vehicle) {
+        veh.current.press = true;
+        ti.vehicle = false;
+      }
+    }
+    const tx = touch ? ti.moveX : 0;
+    const ty = touch ? ti.moveY : 0;
     if (playerCommands.teleport) {
       s.x = playerCommands.teleport.x;
       s.z = playerCommands.teleport.z;
@@ -156,9 +187,9 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
     }
     playerState.vehicle = v.mode;
     if (v.mode === 'car') {
-      const thr = frozen ? 0 : (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-      const steer = frozen ? 0 : (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
-      v.car = stepCar(v.car, { throttle: thr, steer, boost: !!(k.ShiftLeft || k.ShiftRight) }, dt, (x, z) => {
+      const thr = frozen ? 0 : THREE.MathUtils.clamp((k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) + ty, -1, 1);
+      const steer = frozen ? 0 : THREE.MathUtils.clamp((k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0) - tx, -1, 1);
+      v.car = stepCar(v.car, { throttle: thr, steer, boost: !!(k.ShiftLeft || k.ShiftRight) || (touch && ti.run) }, dt, (x, z) => {
         const lim = t.size * 0.48;
         const [rx, rz] = resolveCollisionsGrid(colliders, THREE.MathUtils.clamp(x, -lim, lim), THREE.MathUtils.clamp(z, -lim, lim), CAR.radius, s.y);
         return [rx, rz];
@@ -212,9 +243,13 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
       if (k.KeyA || k.ArrowLeft) fx += 1;
       if (k.KeyD || k.ArrowRight) fx -= 1;
       if (k.KeyQ) s.yaw += dt * 1.8;
+      // the joystick: direction, and how far it is pushed sets the pace
+      fx -= tx;
+      fz += ty;
     }
-    const len = Math.hypot(fx, fz);
-    const speed = k.ShiftLeft || k.ShiftRight ? RUN : WALK;
+    const push = Math.min(1, Math.hypot(fx, fz));
+    const len = push > 0.12 ? Math.hypot(fx, fz) : 0;
+    const speed = (k.ShiftLeft || k.ShiftRight || (touch && ti.run) ? RUN : WALK) * (touch && !(k.KeyW || k.KeyA || k.KeyS || k.KeyD || k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight) ? Math.max(0.35, push) : 1);
     if (len > 0) {
       const sin = Math.sin(s.yaw);
       const cos = Math.cos(s.yaw);
@@ -260,7 +295,9 @@ export function Player({ t, layout, colliders, onInteract, spawnKey, surface, bl
     }
     const deck = surface && v.mode === 'foot' ? surface(s.x, s.z, s.y + 0.05) : null;
     const ground = v.mode !== 'foot' ? s.y : Math.max(t.height(s.x, s.z), deck ?? -Infinity, t.waterLevel !== null ? (t.look.frozen ? t.waterLevel + 0.05 : t.waterLevel - 1.2) : -Infinity);
-    if (s.grounded && k.Space && !frozen) {
+    const jump = k.Space || (touch && ti.jump);
+    if (touch) ti.jump = false;
+    if (s.grounded && jump && !frozen) {
       s.vy = JUMP;
       s.grounded = false;
     }

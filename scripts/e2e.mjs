@@ -53,7 +53,7 @@ const advanceLocal = (hour) =>
 const QUALITY = process.env.E2E_QUALITY ?? 'medium';
 await page.addInitScript((q) => {
   try {
-    if (!localStorage.getItem('genesis.settings.v1')) localStorage.setItem('genesis.settings.v1', JSON.stringify({ quality: q }));
+    if (!localStorage.getItem('genesis.settings.v1')) localStorage.setItem('genesis.settings.v1', JSON.stringify({ quality: q, inputMode: 'desktop' }));
   } catch {
     /* storage unavailable */
   }

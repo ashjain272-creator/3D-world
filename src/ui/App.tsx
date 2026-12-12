@@ -10,6 +10,7 @@ import { Intro } from './Intro';
 import { Onboarding } from './Onboarding';
 import { Logo } from './components/Icons';
 import { UniversePage } from './pages/UniversePage';
+import { ControlChooser } from './components/ControlChooser';
 
 const ExplorerPage = lazy(() => import('./pages/ExplorerPage').then((m) => ({ default: m.ExplorerPage })));
 const CivilizationsPage = lazy(() => import('./pages/CivilizationsPage').then((m) => ({ default: m.CivilizationsPage })));
@@ -94,6 +95,17 @@ function Page() {
 }
 
 export function App() {
+  const inputMode = useApp((s) => s.settings.inputMode);
+  const touch = inputMode === 'touch';
+  return (
+    <div className={touch ? 'input-touch' : 'input-desktop'} style={{ display: 'contents' }}>
+      <AppBody />
+      {inputMode === 'unset' && <ControlChooser />}
+    </div>
+  );
+}
+
+function AppBody() {
   const phase = useApp((s) => s.phase);
   const onboardingDone = useApp((s) => s.onboardingDone);
   if (phase === 'boot')

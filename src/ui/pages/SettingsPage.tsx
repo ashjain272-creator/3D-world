@@ -82,6 +82,23 @@ export function SettingsPage() {
         <div className="section-title" style={{ marginTop: 28 }}>
           <h3>Explorer controls</h3>
         </div>
+        <Row label="Controls" help="Keyboard & mouse, or on-screen touch controls. Touch mode shows a movement stick and buttons; drag to look, pinch to zoom.">
+          <div className="speeds">
+            {(
+              [
+                ['desktop', 'Keyboard & mouse'],
+                ['touch', 'Touch screen'],
+              ] as const
+            ).map(([m, label]) => (
+              <button key={m} className={s.inputMode === m ? 'on' : ''} onClick={() => update({ inputMode: m })} data-testid={`input-${m}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label="Touch look speed">
+          <input type="range" min={0.3} max={2.5} step={0.1} value={s.touchSensitivity} onChange={(e) => update({ touchSensitivity: Number(e.target.value) })} style={{ width: '100%' }} />
+        </Row>
         <Row label="Mouse sensitivity">
           <input type="range" min={0.3} max={2.5} step={0.1} value={s.mouseSensitivity} onChange={(e) => update({ mouseSensitivity: Number(e.target.value) })} style={{ width: '100%' }} />
         </Row>

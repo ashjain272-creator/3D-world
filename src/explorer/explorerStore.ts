@@ -24,6 +24,22 @@ export const playerCommands: { teleport: { x: number; z: number; yaw?: number; t
   view: null,
 };
 
+/**
+ * On-screen touch controls (touch mode): the joystick's direction (x right, y forward, -1..1), the
+ * look drag accumulated since the last frame, and held or tapped buttons. The player controller
+ * reads and clears it each frame.
+ */
+export const touchInput: { moveX: number; moveY: number; lookDX: number; lookDY: number; run: boolean; jump: boolean; vehicle: boolean; zoom: number } = {
+  moveX: 0,
+  moveY: 0,
+  lookDX: 0,
+  lookDY: 0,
+  run: false,
+  jump: false,
+  vehicle: false,
+  zoom: 0,
+};
+
 /** NPC positions for the minimap, updated by the scene. */
 export const npcPositions = new Map<string, { x: number; z: number; color: string }>();
 

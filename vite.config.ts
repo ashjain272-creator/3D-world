@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // relative asset paths: the build runs from any folder, e.g. GitHub Pages under /3D-world/
+  base: './',
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1600,

@@ -21,6 +21,7 @@ import { navigate, useRoute } from '../../state/router';
 import { getWorld, useApp, useWorldVersion } from '../../state/store';
 import { Icon } from '../components/Icons';
 import { moodLabel } from '../components/common';
+import { TouchControls } from '../components/TouchControls';
 
 interface Target {
   planet: Planet;
@@ -128,6 +129,7 @@ function Explorer({ target }: { target: Target }) {
   const talkingId = useExplorer((s) => s.talkingId);
   const setTalking = useExplorer((s) => s.setTalking);
   const locked = useExplorer((s) => s.locked);
+  const touch = useApp((s) => s.settings.inputMode === 'touch');
   // what F does right now (polled: the player's state lives outside React)
   const [vehicle, setVehicle] = useState<'foot' | 'car' | 'metro'>('foot');
   useEffect(() => {
@@ -210,6 +212,7 @@ function Explorer({ target }: { target: Target }) {
   return (
     <div className="canvas-wrap" data-testid="explorer-page">
       <ExplorerScene planet={planet} system={system} settlement={settlement} terrain={terrain} layout={layout} vegetation={vegetation} colliders={colliders} civColor={civColor} highways={highways} estates={estates} cloud={cloudCity ?? undefined} locationKey={target.key} onInteract={interact} onPick={pick} onReady={() => setReady(true)} />
+      {touch && <TouchControls onInteract={interact} vehicle={vehicle} />}
       <div className="loading-veil" style={{ opacity: ready ? 0 : 1, pointerEvents: 'none' }}>
         <div style={{ textAlign: 'center' }}>
           <div className="eyebrow">Descending to</div>
@@ -219,9 +222,9 @@ function Explorer({ target }: { target: Target }) {
       <LocationCard planet={planet} settlement={settlement} regionName={region.name} civName={civ?.name} civColor={civColor} />
       <div className="hud-tr">
         <Minimap t={terrain} layout={layout} discovered={discovered} civColor={civColor} places={places} />
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+        <div className="hud-tr-btns" style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
           <button className="btn sm" onClick={() => setPicker((v) => !v)} data-testid="locations-btn">
-            Locations <span className="muted mono">M</span>
+            Locations <span className="muted mono kbd-hint">M</span>
           </button>
           <button className="btn sm" onClick={() => navigate(settlement ? `universe/planet/${planet.id}/${settlement.id}` : `universe/planet/${planet.id}`)}>
             <Icon.Universe style={{ width: 14, height: 14 }} /> Observe
@@ -229,9 +232,9 @@ function Explorer({ target }: { target: Target }) {
         </div>
       </div>
       {picker && <LocationPicker current={target.key} onClose={() => setPicker(false)} planetId={planet.id} places={places} cityName={settlement?.name} />}
-      {!talkingId && nearbyId && <InteractPrompt id={nearbyId} />}
+      {!talkingId && nearbyId && <InteractPrompt id={nearbyId} touch={touch} />}
       {talkingId && <DialoguePanel id={talkingId} onClose={() => setTalking(null)} />}
-      <div className="hud-help">
+      <div className="hud-help" style={touch ? { display: 'none' } : undefined}>
         <span>
           <kbd>WASD</kbd> move
         </span>
@@ -288,12 +291,12 @@ function LocationCard({ planet, settlement, regionName, civName, civColor }: { p
   );
 }
 
-function InteractPrompt({ id }: { id: string }) {
+function InteractPrompt({ id, touch }: { id: string; touch?: boolean }) {
   const c = getWorld().characters[id];
   if (!c) return null;
   return (
     <div className="hud-prompt panel" data-testid="interact-prompt">
-      <kbd>E</kbd>
+      <kbd>{touch ? 'Talk' : 'E'}</kbd>
       <span>
         Talk to <b>{c.givenName}</b> <span className="muted">· {OCCUPATIONS[c.occupation].label}</span>
       </span>
